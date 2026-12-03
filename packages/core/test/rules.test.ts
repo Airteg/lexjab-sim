@@ -25,7 +25,7 @@ function codeOf(fn: () => unknown): string | undefined {
 
 describe('§3 constants', () => {
   it('defaults match the spec', () => {
-    expect(ALGORITHM_VERSION).toBe('0.1.0');
+    expect(ALGORITHM_VERSION).toBe('0.2.0');
     expect(DEFAULT_PARAMS.efDelta).toEqual({ 1: -54, 3: -14, 5: 10 });
     expect(DEFAULT_PARAMS.efMin).toBe(130);
     expect(DEFAULT_PARAMS.efStart).toBe(130);
@@ -40,7 +40,7 @@ describe('§6.1 createDeck', () => {
     expect(d.lesson).toBe(0);
     expect(d.round).toBe(1);
     expect(d.lessonItems).toEqual([]);
-    expect(d.algorithmVersion).toBe('0.1.0');
+    expect(d.algorithmVersion).toBe('0.2.0');
     expect(states(d)).toEqual({ a: '130/—/0/в/—', b: '130/—/0/в/—' });
     expect(d.units.every((u) => u.tests === 0)).toBe(true);
   });
