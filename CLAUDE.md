@@ -4,8 +4,7 @@
 
 LexJab Sim is a browser simulator of the unit-repetition algorithm for the LexJab mobile app.
 Owner: Віталій (GitHub: Airteg). He works from any device, often a tablet.
-On his Windows PC he also runs the site locally: clone in `D:\ProjectsVVV\_Native\lexjab-sim`, VS Code, PowerShell. No local AI agent is used for this repo: all code, commits and PRs come from Claude in the cloud.
-Node on that PC is managed by nvm. Do not pin a Node version (`.nvmrc`, `.node-version`, a narrower `engines.node` than `>=22`) that would force him to install another Node.
+He does not run, view or edit the site locally: he works only through GitHub (reviewing and merging PRs) and the published site. All code, commits and PRs come from Claude in the cloud.
 
 Read before any task:
 - `doc/declaration.md` — goals, decisions, modes, deliverables, stages.
@@ -28,7 +27,7 @@ Read before any task:
 - Every PR description lists what changed and how it was verified.
 - Package manager: pnpm only. Use `pnpm dlx`, never `npm` or `npx`.
 - Respect pnpm `minimumReleaseAge`: pick package versions old enough to pass it; never add exclusions to bypass it.
-- Local actions on Віталій's PC: only to view the site locally, never to edit or commit. After a merge he runs `pnpm run sync` (switch to main, pull, install) and `pnpm start` (dev server at `http://localhost:5173/lexjab-sim/`). For anything else give exact PowerShell commands, one per line, and say what to send back if a command fails.
+- Never ask Віталій to run commands locally. After a merge he checks the published site (https://airteg.github.io/lexjab-sim/); its header shows the version and build time.
 
 ## Facts only
 
