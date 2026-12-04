@@ -108,7 +108,8 @@ table.stats.all th.grp { text-align: center; }
 .map-section > .legend { margin: 4px 0; }
 .map-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .map-tools button { min-inline-size: 2.4em; }
-.map-zoom { min-inline-size: 4ch; text-align: center; font-variant-numeric: tabular-nums; }
+.map-zoom { min-inline-size: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.map-axis-name { color: var(--muted); margin-inline-start: 6px; }
 .map-view {
   --grid: color-mix(in srgb, var(--fg) 8%, transparent);
   --guide-c: color-mix(in srgb, var(--fg) 30%, transparent);
@@ -149,19 +150,28 @@ table.stats.all th.grp { text-align: center; }
   padding-inline: 0.5em; line-height: 1; white-space: nowrap;
 }
 .map-unit .ef { color: var(--muted); }
+/* Thinned-out label: centred on its row (but not above the first row), so the tick and the text meet. */
+.map-unit.thin {
+  inset-block-start: max(0px, calc((var(--r) + 0.5) * var(--row-h) - 0.6em)); block-size: 1.2em;
+  justify-content: flex-end; padding-inline-end: 10px;
+}
+.map-tick {
+  position: absolute; inset-inline-end: 0; inline-size: 7px; block-size: 1px; background: var(--fg);
+  inset-block-start: calc((var(--r) + 0.5) * var(--row-h) - 0.5px);
+}
 .map-marks {
   position: relative; margin-inline-start: var(--axis-w); margin-block-start: calc(var(--rows) * var(--row-h) * -1);
   inline-size: calc(var(--cols) * var(--col-w)); block-size: calc(var(--rows) * var(--row-h));
-  overflow: clip; /* at tiny zoom a 2px mark is taller than its row; keep it inside the board */
+  overflow: clip; /* keep marks inside the board */
   background-image:
     repeating-linear-gradient(to right, transparent 0 calc(var(--guide) * var(--day-w) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--day-w))),
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--guide) * var(--row-h) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--row-h))),
     repeating-linear-gradient(to right, transparent 0 calc(var(--day-w) - 1px), var(--grid-x) 0 var(--day-w)),
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--row-h) - 1px), var(--grid-y) 0 var(--row-h));
 }
-/* Mark: fixed share of the cell, never thinner than 2px or shorter than 1px. */
+/* Mark: a share of the cell, 2–6px thick, but never thicker than its row (thin rows of 1–2px). */
 .mark {
-  --mh: clamp(2px, calc(var(--row-h) * 0.34), 6px);
+  --mh: min(var(--row-h), clamp(2px, calc(var(--row-h) * 0.34), 6px));
   position: absolute; inset-block-start: calc(var(--r) * var(--row-h) + (var(--row-h) - var(--mh)) / 2);
   inset-inline-start: calc(var(--c) * var(--col-w) + var(--col-w) * 0.1);
   inline-size: max(1px, calc(var(--col-w) * 0.8)); block-size: var(--mh); border-radius: 999px;

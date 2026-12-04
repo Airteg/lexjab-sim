@@ -6,17 +6,31 @@ import { stickyHeight } from '../lib/sticky.ts';
 
 // Map of one run: rows = units in deck order, columns = lessons.
 // Only graded cells become DOM elements ("marks"); the grid and the guides are CSS gradients.
-// Geometry scales with `zoom`; label fonts do not. Labels thin out (every 1, 2, 5, 10, … rows or days)
-// so that they never overlap, whatever the zoom.
+// Width and height are set separately: `zoom` scales lesson columns only (−/+, Ctrl + wheel);
+// `rowPx` is the row height in whole pixels (its own −/+). «Вмістити» fits both to the frame.
+// Label fonts do not scale. Labels thin out (every 1, 2, 5, 10, … rows or days) so that they never
+// overlap; a thinned-out unit label gets a tick that points at its row.
 
-/** Cell size at zoom 1, px. */
+/** Column width at zoom 1, px. */
 const BASE_COL = 14;
+/** Row height at «100%», px. */
 const BASE_ROW = 14;
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 1.25;
+/** Row heights offered by the height −/+ buttons, px. Whole pixels keep thin rows crisp. */
+const ROW_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 18, 24, 32, 48];
+const ROW_MIN = ROW_STEPS[0]!;
+const ROW_MAX = ROW_STEPS[ROW_STEPS.length - 1]!;
+/** Width of the frame's vertical scrollbar, px (see .map-view::-webkit-scrollbar). */
+const SCROLLBAR = 12;
 /** Smallest distance between two labels, px. */
 const LABEL_GAP = 13;
+/**
+ * Smallest distance between thinned-out unit labels, px. Larger than LABEL_GAP: such a label is
+ * centred on its row, and the first one is pushed down to the top edge, so it needs extra room.
+ */
+const THIN_LABEL_GAP = 20;
 /** Width of the unit column, px. */
 const AXIS_W = 72;
 /** Height of the header (round + day), px. */
@@ -40,7 +54,10 @@ function loadPalette(): Palette {
 }
 
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-const labelStep = (px: number) => STEPS.find((s) => s * px >= LABEL_GAP) ?? STEPS[STEPS.length - 1]!;
+const clampRow = (h: number) => Math.min(ROW_MAX, Math.max(ROW_MIN, Math.round(h)));
+const rowDown = (h: number) => [...ROW_STEPS].reverse().find((s) => s < h) ?? ROW_MIN;
+const rowUp = (h: number) => ROW_STEPS.find((s) => s > h) ?? ROW_MAX;
+const labelStep = (px: number, gap = LABEL_GAP) => STEPS.find((s) => s * px >= gap) ?? STEPS[STEPS.length - 1]!;
 const pct = (z: number) => `${Math.round(z * 100)}%`;
 
 export function RunMap({ result }: { result: RunResult }) {
@@ -50,6 +67,7 @@ export function RunMap({ result }: { result: RunResult }) {
   const days = Math.ceil(cols / lpd);
 
   const [zoom, setZoom] = useState(1);
+  const [rowPx, setRowPx] = useState(BASE_ROW);
   const [palette, setPalette] = useState<Palette>(loadPalette);
   const togglePalette = () => {
     const next: Palette = palette === 'pure' ? 'soft' : 'pure';
@@ -65,13 +83,9 @@ export function RunMap({ result }: { result: RunResult }) {
   const anchor = useRef<{ cx: number; cy: number; ax: number; ay: number } | null>(null);
 
   const colPx = BASE_COL * zoom;
-  const rowPx = BASE_ROW * zoom;
 
-  /** Zooms keeping the content under (ax, ay) — a point inside the view, px — in place. */
-  const zoomTo = (next: number, ax?: number, ay?: number) => {
-    const v = view.current;
-    const z = clampZoom(next);
-    if (!v || z === zoom) return;
+  /** Remembers the content under (ax, ay) — a point inside the view, px — to keep it in place after a resize. */
+  const keepAnchor = (v: HTMLDivElement, ax?: number, ay?: number) => {
     const x = ax ?? (v.clientWidth - AXIS_W) / 2 + AXIS_W;
     const y = ay ?? (v.clientHeight - HEAD_H) / 2 + HEAD_H;
     anchor.current = {
@@ -80,14 +94,32 @@ export function RunMap({ result }: { result: RunResult }) {
       ax: x,
       ay: y,
     };
+  };
+
+  /** Changes the column width only; the row height stays. */
+  const zoomTo = (next: number, ax?: number, ay?: number) => {
+    const v = view.current;
+    const z = clampZoom(next);
+    if (!v || z === zoom) return;
+    keepAnchor(v, ax, ay);
     setZoom(z);
+  };
+
+  /** Changes the row height only; the column width stays. */
+  const rowTo = (next: number) => {
+    const v = view.current;
+    const h = clampRow(next);
+    if (!v || h === rowPx) return;
+    keepAnchor(v);
+    setRowPx(h);
   };
 
   const section = useRef<HTMLDivElement>(null);
 
   /**
    * «Вмістити»: scrolls the page so that legend, tools and map sit right under the sticky bars,
-   * and picks the zoom at which the whole map fits the frame there (width and height).
+   * then fits the map to the frame there: row height (whole px, at least 1) so that all units fit
+   * the height, and column width so that all lessons fit the width.
    */
   const fit = () => {
     const v = view.current;
@@ -97,10 +129,13 @@ export function RunMap({ result }: { result: RunResult }) {
     // Space for the frame: window below the sticky bars, minus legend and tools above the frame.
     const above = v.getBoundingClientRect().top - sec.getBoundingClientRect().top;
     const frameH = window.innerHeight - sticky - above - 2; // 2 = frame border
-    const frameW = v.offsetWidth - 2;
-    // 0.995: keep a pixel of slack so rounding never brings the scrollbars back.
-    const z = 0.995 * Math.min((frameW - AXIS_W) / (cols * BASE_COL), (frameH - HEAD_H) / (rows * BASE_ROW));
+    const h = clampRow(Math.floor((frameH - HEAD_H) / rows));
+    // Rows that still do not fit (1 px minimum) bring a vertical scrollbar, which takes width.
+    const frameW = v.offsetWidth - 2 - (rows * h > frameH - HEAD_H ? SCROLLBAR : 0);
+    // 0.995: keep a pixel of slack so rounding never brings the horizontal scrollbar back.
+    const z = (0.995 * (frameW - AXIS_W)) / (cols * BASE_COL);
     anchor.current = null;
+    setRowPx(h);
     setZoom(clampZoom(z));
     v.scrollTo(0, 0);
     window.scrollTo({ top: window.scrollY + sec.getBoundingClientRect().top - sticky, behavior: 'instant' });
@@ -115,7 +150,7 @@ export function RunMap({ result }: { result: RunResult }) {
     anchor.current = null;
   }, [colPx, rowPx]);
 
-  // Ctrl + wheel zooms around the cursor. Needs a non-passive listener to stop the page zoom.
+  // Ctrl + wheel changes the column width around the cursor. Needs a non-passive listener to stop the page zoom.
   const zoomRef = useRef(zoomTo);
   zoomRef.current = zoomTo;
   useEffect(() => {
@@ -190,17 +225,19 @@ export function RunMap({ result }: { result: RunResult }) {
     );
   }
 
-  const unitStep = labelStep(rowPx);
+  const unitStep = rowPx >= LABEL_GAP ? 1 : labelStep(rowPx, THIN_LABEL_GAP);
   const unitLabels = [];
   for (let r = 0; r < rows; r++) {
     if (unitStep > 1 && r % unitStep !== 0) continue;
     const id = `U${r}`;
     unitLabels.push(
-      <div key={id} className="map-unit" style={{ '--r': r } as Vars}>
+      <div key={id} className={`map-unit${unitStep > 1 ? ' thin' : ''}`} style={{ '--r': r } as Vars}>
         <span>{id}</span>
         {unitStep === 1 && <span className="ef">{lastEf.has(id) ? efText(lastEf.get(id)!) : '—'}</span>}
       </div>,
     );
+    // Thinned-out labels do not cover their row: a tick at the axis edge marks the row they name.
+    if (unitStep > 1) unitLabels.push(<div key={`t${id}`} className="map-tick" style={{ '--r': r } as Vars} />);
   }
 
   const boardVars: Vars = {
@@ -221,14 +258,30 @@ export function RunMap({ result }: { result: RunResult }) {
     <div ref={section} className={`map-section palette-${palette}`}>
       <MapLegend />
       <div className="map-tools">
-        <button onClick={() => zoomTo(zoom / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} title="Зменшити (Ctrl + коліщатко)">
+        <span className="map-axis-name">Ширина</span>
+        <button onClick={() => zoomTo(zoom / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} title="Вужче (Ctrl + коліщатко)">
           −
         </button>
         <span className="map-zoom">{pct(zoom)}</span>
-        <button onClick={() => zoomTo(zoom * ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} title="Збільшити (Ctrl + коліщатко)">
+        <button onClick={() => zoomTo(zoom * ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} title="Ширше (Ctrl + коліщатко)">
           +
         </button>
-        <button onClick={() => zoomTo(1)}>100%</button>
+        <span className="map-axis-name">Рядок</span>
+        <button onClick={() => rowTo(rowDown(rowPx))} disabled={rowPx <= ROW_MIN} title="Нижчий рядок">
+          −
+        </button>
+        <span className="map-zoom">{rowPx} px</span>
+        <button onClick={() => rowTo(rowUp(rowPx))} disabled={rowPx >= ROW_MAX} title="Вищий рядок">
+          +
+        </button>
+        <button
+          onClick={() => {
+            zoomTo(1);
+            rowTo(BASE_ROW);
+          }}
+        >
+          100%
+        </button>
         <button onClick={fit}>Вмістити</button>
         <label className="map-palette">
           <input type="checkbox" checked={palette === 'pure'} onChange={togglePalette} /> Чисті кольори
