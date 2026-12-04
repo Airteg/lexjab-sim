@@ -7,14 +7,16 @@ import { createPortal } from 'react-dom';
 // The dialog is portalled to <body> so it does not inherit the heading / label styles around the button.
 
 const DOC_FILES: Record<string, string> = {
-  'ТЗ-01': 'tz-01-core-deadline.md',
   'ТЗ-02': 'tz-02-sim.md',
   'ТЗ-03': 'tz-03-core-fsrs.md',
 };
 const DOC_BASE = 'https://github.com/Airteg/lexjab-sim/blob/main/doc/';
 
-/** Link to the spec file on GitHub for a reference like "ТЗ-02 §3.2"; null if unknown. */
+const FSRS_SPEC_URL = 'https://docs.google.com/document/d/1dTWnDm_Eex4G_Z6kN2a1HoHZGqwfrDVid0zgX0y8i70/edit';
+
+/** Link for a reference like "ТЗ-02 §3.2" (file on GitHub) or "Специфікація FSRS §4"; null if unknown. */
 export function specUrl(spec: string): string | null {
+  if (spec.startsWith('Специфікація FSRS')) return FSRS_SPEC_URL;
   const file = DOC_FILES[spec.slice(0, 5)];
   return file ? DOC_BASE + file : null;
 }

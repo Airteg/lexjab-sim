@@ -1,8 +1,7 @@
-export { applyGrade, createDeck, nextLesson, report } from './deck.ts';
+// Algorithm module: FSRS only (TZ-03). SM-2 and the TZ-01 queue were removed on 04.12.2026.
 export { CoreError } from './errors.ts';
 export type { CoreErrorCode } from './errors.ts';
-export { ALGORITHM_VERSION, DEFAULT_PARAMS } from './params.ts';
-export { compareUnits } from './queue.ts';
+export { ALGORITHM_VERSION } from './version.ts';
 export {
   DEFAULT_FSRS_PARAMS,
   FSRS_DEFAULT_W,
@@ -17,4 +16,4 @@ export {
   fsrsReview,
 } from './fsrs.ts';
 export type { FsrsParams, FsrsPhase, FsrsRating, FsrsUnit, Moment } from './fsrs.ts';
-export type { DeckState, Grade, Params, Report, Settings, UnitState } from './types.ts';
+export type { Grade } from './types.ts';

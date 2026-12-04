@@ -38,9 +38,6 @@ h2 { font-size: 17px; margin: 18px 0 8px; }
 
 /* The header scrolls away; the tab row sticks to the top edge once it reaches it. */
 nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 8px 0 12px; position: sticky; top: 0; z-index: 10; background: var(--bg); }
-/* A page toolbar that sticks right under the tab row. Heights come from lib/sticky.ts. */
-:root { --sticky-h: calc(var(--nav-h, 0px) + var(--bar-h, 0px)); }
-.sticky-bar { position: sticky; top: var(--nav-h, 0px); z-index: 9; background: var(--bg); margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
 nav button { border: none; background: none; padding: 10px 14px; font-size: 15px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
 nav button.active { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
 
@@ -69,21 +66,8 @@ input.num { width: 7em; text-align: right; }
 .field-head select { max-width: 100%; }
 .field-head > :last-child { margin-left: auto; } /* control stays right-aligned when it wraps under the label */
 .field-note { color: var(--muted); font-size: 13px; margin-top: 2px; }
-.spec { white-space: nowrap; }
 .norm { color: var(--accent); }
-.grades { display: flex; gap: 12px; }
 
-table.stats { border-collapse: collapse; margin: 10px 0; min-width: 320px; }
-table.stats td, table.stats th { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; }
-table.stats td:not(:first-child), table.stats th:not(:first-child) { text-align: right; }
-
-.legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
-
-.g1 { background: var(--g1); }
-.g3 { background: var(--g3); }
-.g5 { background: var(--g5); }
-
-/* Learner model: rule text, chance table, "Усі учні" table. */
 /* "ⓘ" info button and its modal dialog (InfoButton.tsx). */
 .nowrap { white-space: nowrap; }
 .info-btn {
@@ -113,108 +97,19 @@ table.stats td:not(:first-child), table.stats th:not(:first-child) { text-align:
 .info-facts { margin-block-start: 0.8em; border-collapse: collapse; }
 .info-facts th { text-align: start; font-weight: normal; color: var(--muted); padding: 0.15em 1em 0.15em 0; white-space: nowrap; }
 .info-facts td { padding: 0.15em 0; }
-.learner-chances, .all-learners { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 8px; margin-top: 12px; }
-.learner-chances h2, .all-learners h2 { margin-top: 12px; }
+/* «Шанси оцінок» card (ChanceTable.tsx): narrow, so state labels wrap and cells stay on one line. */
+.chance-model { margin: 0 0 4px; }
 .chance-wrap { overflow-x: auto; }
-table.chances { border-collapse: collapse; margin: 6px 0; font-variant-numeric: tabular-nums; }
-table.chances th, table.chances td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: right; white-space: nowrap; }
+table.chances { border-collapse: collapse; margin: 4px 0 8px; inline-size: 100%; font-variant-numeric: tabular-nums; }
+table.chances th, table.chances td { border-bottom: 1px solid var(--line); padding: 0.35em 0.4em; text-align: right; white-space: nowrap; }
+table.chances td:first-child { white-space: normal; }
+table.chances tr.chance-section th { text-align: start; color: var(--fg); font-weight: 600; padding-block-start: 0.8em; }
 table.chances th:first-child, table.chances td:first-child { text-align: left; }
 table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
 .c1, .c3, .c5 { padding: 0 3px; border-radius: 3px; }
 .c1 { background: var(--g1); }
 .c3 { background: var(--g3); }
 .c5 { background: var(--g5); }
-table.stats.all { font-variant-numeric: tabular-nums; }
-table.stats.all th { white-space: nowrap; }
-table.stats.all th.grp { text-align: center; }
 
-/* Run map (RunMap.tsx): only graded cells are elements ("marks"); grid and guides are gradients.
-   Cell sizes (--col-w, --row-h, --day-w) come from the zoom in px; label fonts stay fixed. */
-:root { --m1: #e5484d; --m3: #d9a400; --m5: #2fa84f; }
-/* Legend + tools + frame never exceed the window below the sticky bars, so after «Вмістити» all three are on screen. */
-.map-section { display: flex; flex-direction: column; max-block-size: calc(100dvh - var(--sticky-h)); padding-block-start: 4px; }
-.map-section > .legend { margin: 4px 0; }
-.map-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
-.map-tools button { min-inline-size: 2.4em; }
-.map-zoom { min-inline-size: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
-.map-axis-name { color: var(--muted); margin-inline-start: 6px; }
-.map-view {
-  --grid: color-mix(in srgb, var(--fg) 8%, transparent);
-  --guide-c: color-mix(in srgb, var(--fg) 30%, transparent);
-  font-size: 11px; font-variant-numeric: tabular-nums;
-  min-block-size: 0; overflow: auto; overscroll-behavior: contain;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
-  scrollbar-width: auto; scrollbar-color: var(--muted) transparent;
-  cursor: grab;
-}
-.map-view.dragging { cursor: grabbing; user-select: none; }
-.map-view::-webkit-scrollbar { inline-size: 12px; block-size: 12px; }
-.map-view::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 6px; border: 3px solid var(--bg); }
-.map-board { position: relative; inline-size: calc(var(--axis-w) + var(--cols) * var(--col-w)); block-size: calc(var(--head-h) + var(--rows) * var(--row-h)); }
-.map-corner {
-  position: sticky; inset-block-start: 0; inset-inline-start: 0; z-index: 4;
-  inline-size: var(--axis-w); block-size: var(--head-h); background: var(--bg); color: var(--muted);
-  border-inline-end: 1px solid var(--guide-c); border-block-end: 1px solid var(--guide-c);
-  display: flex; flex-direction: column; justify-content: space-between; padding: 0.3em 0.5em;
-}
-.map-head {
-  position: sticky; inset-block-start: 0; z-index: 3;
-  margin-inline-start: var(--axis-w); margin-block-start: calc(var(--head-h) * -1);
-  inline-size: calc(var(--cols) * var(--col-w)); block-size: var(--head-h);
-  background: var(--bg); border-block-end: 1px solid var(--guide-c); color: var(--muted); overflow: hidden;
-}
-.map-round { position: absolute; inset-block-start: 0.3em; inset-inline-start: calc(var(--c) * var(--col-w)); padding-inline-start: 0.2em; font-weight: 600; color: var(--fg); white-space: nowrap; }
-/* Day number, written bottom to top (rotated 90° counter-clockwise), at the first lesson of the day. */
-.map-day { position: absolute; inset-block-end: 0.3em; inset-inline-start: calc(var(--c) * var(--col-w)); inline-size: max(var(--day-w), 1.2em); display: flex; justify-content: center; }
-.map-day span { writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1; white-space: nowrap; }
-.map-units {
-  position: sticky; inset-inline-start: 0; z-index: 2;
-  inline-size: var(--axis-w); block-size: calc(var(--rows) * var(--row-h));
-  background: var(--bg); border-inline-end: 1px solid var(--guide-c);
-}
-.map-unit {
-  position: absolute; inset-inline: 0; inset-block-start: calc(var(--r) * var(--row-h));
-  block-size: max(var(--row-h), 1.2em); display: flex; justify-content: space-between; align-items: center;
-  padding-inline: 0.5em; line-height: 1; white-space: nowrap;
-}
-.map-unit .ef { color: var(--muted); }
-/* Thinned-out label: centred on its row (but not above the first row), so the tick and the text meet. */
-.map-unit.thin {
-  inset-block-start: max(0px, calc((var(--r) + 0.5) * var(--row-h) - 0.6em)); block-size: 1.2em;
-  justify-content: flex-end; padding-inline-end: 10px;
-}
-.map-tick {
-  position: absolute; inset-inline-end: 0; inline-size: 7px; block-size: 1px; background: var(--fg);
-  inset-block-start: calc((var(--r) + 0.5) * var(--row-h) - 0.5px);
-}
-.map-marks {
-  position: relative; margin-inline-start: var(--axis-w); margin-block-start: calc(var(--rows) * var(--row-h) * -1);
-  inline-size: calc(var(--cols) * var(--col-w)); block-size: calc(var(--rows) * var(--row-h));
-  overflow: clip; /* keep marks inside the board */
-  background-image:
-    repeating-linear-gradient(to right, transparent 0 calc(var(--guide) * var(--day-w) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--day-w))),
-    repeating-linear-gradient(to bottom, transparent 0 calc(var(--guide) * var(--row-h) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--row-h))),
-    repeating-linear-gradient(to right, transparent 0 calc(var(--day-w) - 1px), var(--grid-x) 0 var(--day-w)),
-    repeating-linear-gradient(to bottom, transparent 0 calc(var(--row-h) - 1px), var(--grid-y) 0 var(--row-h));
-}
-/* Mark: a share of the cell, 2–6px thick, but never thicker than its row (thin rows of 1–2px). */
-.mark {
-  --mh: min(var(--row-h), clamp(2px, calc(var(--row-h) * 0.34), 6px));
-  position: absolute; inset-block-start: calc(var(--r) * var(--row-h) + (var(--row-h) - var(--mh)) / 2);
-  inset-inline-start: calc(var(--c) * var(--col-w) + var(--col-w) * 0.1);
-  inline-size: max(1px, calc(var(--col-w) * 0.8)); block-size: var(--mh); border-radius: 999px;
-}
-.mark:hover { outline: 1px solid var(--fg); outline-offset: 1px; z-index: 1; }
-.m1 { background: var(--m1); }
-.m3 { background: var(--m3); }
-.m5 { background: var(--m5); }
-/* "soft" palette (the default colours above): a filler is its grade colour, faded. */
-.palette-soft .mark.filler, .palette-soft .swatch.filler { opacity: 0.4; }
-/* "pure" palette: bright red and green, the same yellow, fillers in blue whatever the grade. */
-.palette-pure { --m1: #ff0000; --m5: #00b000; --filler: #008cff; }
-.palette-pure .mark.filler, .palette-pure .swatch.filler { background: var(--filler); }
-.map-palette { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; }
-.map-palette input { inline-size: auto; padding: 0; }
-.map-rend { position: absolute; inset-block: 0; inset-inline-start: calc((var(--c) + 1) * var(--col-w) - 1px); inline-size: 2px; background: var(--fg); }
-.swatch { display: inline-block; inline-size: 1.2em; block-size: 0.35em; border-radius: 999px; vertical-align: middle; }
-.rend-swatch { inline-size: 2px; block-size: 1em; border-radius: 0; background: var(--fg); }
+/* Tabs «Прогін» / «Серія» until the FSRS deck engine (stage 4). */
+.placeholder { border: 1px dashed var(--line); border-radius: 8px; padding: 0.5em 1.2em; max-inline-size: 70ch; }
