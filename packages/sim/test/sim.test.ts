@@ -1,14 +1,12 @@
 // Tests for spec 02 §8.
-import { DEFAULT_PARAMS } from '@lexjab/core';
-import type { Grade } from '@lexjab/core';
 import { describe, expect, it } from 'vitest';
 import {
   CONSTANT_DETAILS,
   GROUP_INFO,
   GROUP_LABELS,
+  SIM_VERSION,
   DEFAULT_VALUES,
   REGISTRY,
-  allLearners,
   assignDifficulty,
   chanceTable,
   dice,
@@ -17,35 +15,9 @@ import {
   ideal,
   learnerSpec,
   mulberry32,
-  nearestRank,
-  runDeck,
-  runSeries,
-  simulate,
-  toSeriesInput,
   validateValues,
 } from '../src/index.ts';
-import type { GradeFn, LearnerContext, RunInput } from '../src/index.ts';
-
-const baseInput = (deckSize: number, n: number, extra: Partial<RunInput> = {}): RunInput => ({
-  deckSize,
-  settings: { unitsPerLesson: n, lessonsPerDay: 5, deadlineLessons: null },
-  params: DEFAULT_PARAMS,
-  learner: { method: 'exp2', c1: 0.3, d1: 0.5, e1: 0.7 },
-  seed: 1,
-  roundsPerRun: 2,
-  maxTestsPerUnit: 100,
-  ...extra,
-});
-
-/** Grades taken in order from a list; ignores context and randomness. */
-function scripted(grades: readonly Grade[]): GradeFn {
-  let i = 0;
-  return () => {
-    const g = grades[i++];
-    if (g === undefined) throw new Error('script exhausted');
-    return g;
-  };
-}
+import type { GradeFn, LearnerContext } from '../src/index.ts';
 
 function chiSquare(xs: readonly number[], bins = 100): number {
   const c = new Array<number>(bins).fill(0);
@@ -197,137 +169,6 @@ describe('§3 other learners', () => {
   });
 });
 
-describe('§4 run', () => {
-  it('same seed gives the same run, another seed a different one', () => {
-    const a = runDeck(baseInput(20, 5));
-    const b = runDeck(baseInput(20, 5));
-    const c = runDeck(baseInput(20, 5, { seed: 2 }));
-    expect(a.log).toEqual(b.log);
-    expect(a.log).not.toEqual(c.log);
-  });
-
-  it('stops after ROUNDS_PER_RUN rounds', () => {
-    const r = runDeck(baseInput(20, 5, { roundsPerRun: 2 }));
-    expect(r.completed).toBe(true);
-    expect(r.metrics.roundEnds.map((e) => e.round)).toEqual([1, 2]);
-    expect(r.log.at(-1)?.roundEnded).toBe(true);
-  });
-
-  it('stops at the safety cap and is marked incomplete', () => {
-    // C1 = 1: every grade is 1, nobody ever leaves the round.
-    const r = runDeck(baseInput(4, 2, { learner: { method: 'exp2', c1: 1, d1: 0, e1: 0 }, maxTestsPerUnit: 3 }));
-    expect(r.completed).toBe(false);
-    expect(r.metrics.totalTests).toBe(12);
-    expect(r.metrics.roundEnds).toEqual([]);
-  });
-
-  it('records the algorithm and simulator versions with the run', () => {
-    const r = runDeck(baseInput(5, 5));
-    expect(r.algorithmVersion).toBe('0.2.0');
-    expect(r.simVersion).toBe('0.2.4');
-  });
-});
-
-describe('§5 run metrics on scripted grades', () => {
-  it('example A of spec 01 §7', () => {
-    const grades: Grade[] = [1, 5, 3, 5, 5, 5, 5, 5, 5, 5];
-    const r = simulate(baseInput(4, 2, { roundsPerRun: 1 }), scripted(grades), mulberry32(1));
-    expect(r.log.map((l) => l.entries.map((e) => e.itemId))).toEqual([
-      ['U0', 'U1'],
-      ['U0', 'U2'],
-      ['U3', 'U0'],
-      ['U1', 'U2'],
-      ['U0', 'U3'],
-    ]);
-    const m = r.metrics;
-    expect(r.completed).toBe(true);
-    expect(m.roundEnds).toEqual([{ round: 1, lesson: 5, testsPerUnit: 2.5, days: 1 }]);
-    expect(m.firstTestLastUnit).toBe(3);
-    expect(m.neverTested).toBe(false);
-    expect(m.returnAfter1).toEqual([1]);
-    expect(m.longestStreak).toBe(3);
-    expect(m.emptySlots).toBe(0);
-    expect(m.fillerSlots).toBe(0);
-  });
-
-  it('example B of spec 01 §7: fillers are counted', () => {
-    // 5 lessons × 2 = 10 tests; cap 3 × 3 = 9 stops the run after lesson 5.
-    const grades: Grade[] = [5, 5, 5, 5, 5, 3, 5, 1, 5, 5];
-    const r = simulate(baseInput(3, 2, { maxTestsPerUnit: 3 }), scripted(grades), mulberry32(1));
-    const m = r.metrics;
-    expect(r.completed).toBe(false);
-    expect(m.lessons).toBe(5);
-    expect(m.fillerSlots).toBe(1);
-    expect(m.returnAfter1).toEqual([1]);
-    expect(r.log[3]?.entries.map((e) => [e.itemId, e.filler])).toEqual([
-      ['U2', false],
-      ['U0', true],
-    ]);
-  });
-
-  it('counts empty slots when the deck is smaller than a lesson', () => {
-    const r = simulate(baseInput(2, 3, { roundsPerRun: 1 }), scripted([5, 5, 5, 5]), mulberry32(1));
-    expect(r.metrics.emptySlots).toBe(2);
-    expect(r.metrics.roundEnds[0]?.lesson).toBe(2);
-  });
-});
-
-describe('§6 series', () => {
-  it('nearest-rank percentile', () => {
-    const v = Array.from({ length: 10 }, (_, i) => i + 1);
-    expect(nearestRank(v, 90)).toBe(9);
-    expect(nearestRank(v, 100)).toBe(10);
-    expect(nearestRank(v, 1)).toBe(1);
-    expect(nearestRank([3, Infinity, 1], 90)).toBe(Infinity);
-  });
-
-  it('runs a reproducible series with default constants', () => {
-    const input = { ...toSeriesInput({ ...DEFAULT_VALUES }), runs: 50 };
-    const a = runSeries(input);
-    const b = runSeries(input);
-    expect(a).toEqual(b);
-    expect(a.rounds).toHaveLength(2);
-    expect(a.rounds[0]?.lesson).not.toBeNull();
-    expect(a.incompleteShare).toBe(0);
-  });
-
-  it('percentile lands on incomplete runs -> null ("не завершено")', () => {
-    const input = {
-      ...toSeriesInput({ ...DEFAULT_VALUES, C1: 1, D1: 0, E1: 0, MAX_TESTS_PER_UNIT: 2 }),
-      runs: 10,
-    };
-    const s = runSeries(input);
-    expect(s.incompleteShare).toBe(1);
-    expect(s.rounds[0]?.lesson).toBeNull();
-  });
-});
-
-describe('§6.1 series "Усі учні"', () => {
-  it('has 8 learners in spec order', () => {
-    const l = allLearners({ ...DEFAULT_VALUES });
-    expect(l.map((x) => x.learner.method)).toEqual(['ideal', 'dice', 'exp2', 'exp2', 'exp2', 'exp2', 'forget', 'mixed']);
-  });
-
-  it('a learner row equals a plain series with that learner', () => {
-    const v = { ...DEFAULT_VALUES, RUNS: 20 };
-    for (const { learner } of allLearners(v)) {
-      const viaAll = runSeries(toSeriesInput(v, learner));
-      const plain = runSeries(toSeriesInput({ ...v, LEARNER_METHOD: learner.method, ...(learner.method === 'exp2' ? { C1: learner.c1, D1: learner.d1, E1: learner.e1 } : {}) }));
-      expect(viaAll).toEqual(plain);
-    }
-  });
-
-  it('ideal learner: every unit leaves after EXIT_STREAK tests', () => {
-    const v = { ...DEFAULT_VALUES, RUNS: 5 };
-    const s = runSeries(toSeriesInput(v, { method: 'ideal' }));
-    expect(s.rounds[0]?.testsPerUnit).toBe(v.EXIT_STREAK);
-  });
-
-  it('learnerSpec takes the parameters of the selected method', () => {
-    expect(learnerSpec({ ...DEFAULT_VALUES, LEARNER_METHOD: 'dice' })).toEqual({ method: 'dice', p1: 0.2, p3: 0.4 });
-  });
-});
-
 describe('§7 registry', () => {
   it('has every constant with a default value', () => {
     expect(REGISTRY.map((d) => d.key).sort()).toEqual(Object.keys(DEFAULT_VALUES).sort());
@@ -335,10 +176,24 @@ describe('§7 registry', () => {
   });
 
   it('rejects invalid values', () => {
-    const errors = validateValues({ ...DEFAULT_VALUES, C1: 1.5, DECK_SIZE: 0, EF_START: 100 });
-    expect(errors).toHaveLength(3);
+    const errors = validateValues({ ...DEFAULT_VALUES, C1: 1.5, DECK_SIZE: 0 });
+    expect(errors).toHaveLength(2);
     expect(validateValues({ ...DEFAULT_VALUES, DICE_P1: 0.7, DICE_P3: 0.4 })).toHaveLength(1);
     expect(validateValues({ ...DEFAULT_VALUES, MIX_EASY: 0.3, MIX_MEDIUM: 0.7 })).toEqual([]);
+  });
+
+  it('has no SM-2 constants (FSRS spec, decision 1 of 04.12)', () => {
+    for (const k of ['EF_DELTA_1', 'EF_DELTA_3', 'EF_DELTA_5', 'EF_MIN', 'EF_START', 'FILLER_RETURN_GRADES', 'ROUNDS_PER_RUN', 'MAX_TESTS_PER_UNIT']) {
+      expect(Object.keys(DEFAULT_VALUES)).not.toContain(k);
+    }
+  });
+
+  it('learnerSpec takes the parameters of the selected method', () => {
+    expect(learnerSpec({ ...DEFAULT_VALUES, LEARNER_METHOD: 'dice' })).toEqual({ method: 'dice', p1: 0.2, p3: 0.4 });
+  });
+
+  it('version', () => {
+    expect(SIM_VERSION).toBe('0.3.0');
   });
 
   it('every constant and group has an explanation (info dialog)', () => {

@@ -7,7 +7,12 @@ const KEY = 'lexjab-sim/values/v1';
 export function loadValues(): ConstantValues {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_VALUES, ...(JSON.parse(raw) as Partial<ConstantValues>) };
+    if (raw) {
+      // Keep only known keys: values saved by older versions may hold removed constants (SM-2, 04.12).
+      const saved = JSON.parse(raw) as Record<string, unknown>;
+      const known = Object.fromEntries(Object.entries(saved).filter(([k]) => k in DEFAULT_VALUES));
+      return { ...DEFAULT_VALUES, ...(known as Partial<ConstantValues>) };
+    }
   } catch {
     // ignore: private mode, quota, malformed JSON
   }

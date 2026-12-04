@@ -11,11 +11,8 @@ import {
   learnerSpec,
 } from '@lexjab/sim';
 import type { ConstantDef, ConstantGroup, ConstantValues } from '@lexjab/sim';
-import type { Grade } from '@lexjab/core';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AllLearners } from '../components/AllLearners.tsx';
-import type { AllLearnersResult } from '../components/AllLearners.tsx';
 import { ChanceTable } from '../components/ChanceTable.tsx';
 import { InfoButton, Paragraphs, specUrl } from '../components/InfoButton.tsx';
 import { isChanged, valueText } from '../lib/deviation.ts';
@@ -25,8 +22,6 @@ interface Props {
   values: ConstantValues;
   errors: string[];
   onChange: (values: ConstantValues) => void;
-  allResult: AllLearnersResult | null;
-  onAllResult: (r: AllLearnersResult) => void;
 }
 
 function NumberField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -58,22 +53,6 @@ function Field({ def, values, onChange }: { def: ConstantDef; values: ConstantVa
   let control;
   if (def.kind === 'int' || def.kind === 'prob') {
     control = <NumberField value={value as number} onChange={set} />;
-  } else if (def.kind === 'grades') {
-    const grades = value as Grade[];
-    control = (
-      <span className="grades">
-        {([1, 3, 5] as const).map((g) => (
-          <label key={g}>
-            <input
-              type="checkbox"
-              checked={grades.includes(g)}
-              onChange={(e) => set(e.target.checked ? [...grades, g].sort() : grades.filter((x) => x !== g))}
-            />
-            «{g}»
-          </label>
-        ))}
-      </span>
-    );
   } else {
     control = (
       <select value={value as string} onChange={(e) => set(e.target.value as ConstantValues['LEARNER_METHOD'])}>
@@ -121,8 +100,6 @@ function limitsText(def: ConstantDef): string {
       return 'ціле';
     case 'prob':
       return 'від 0 до 1';
-    case 'grades':
-      return 'будь-які з «1», «3», «5»';
     case 'method':
       return 'зі списку моделей';
   }
@@ -195,15 +172,33 @@ function GroupInfoButton({ group }: { group: ConstantGroup }) {
   );
 }
 
-export function ConstantsPage({ values, errors, onChange, allResult, onAllResult }: Props) {
-  // Page columns; groups in one column are stacked cards in one grid cell.
-  const columns: ConstantGroup[][] = [['deck', 'view'], ['algorithm'], ['learner'], ['run']];
+/** «Шанси оцінок» card: chances of «1» / «3» / «5» for the current learner parameters (TZ-02 §3). */
+function ChancesCard({ values, errors }: { values: ConstantValues; errors: string[] }) {
+  return (
+    <section className="group">
+      <h2>
+        Шанси оцінок{' '}
+        <InfoButton title="Шанси оцінок">
+          <Paragraphs
+            text={
+              'Шанси «1» / «3» / «5» у відсотках для поточних параметрів обраної моделі учня (ТЗ-02 §3).\n\nРядки — стан юніта: «Доки не згаданий» — юніт ще жодного разу не мав «3» чи «5»; «Після успіху: k» — юніт уже мав успіх і отримав k «5».\n\nУ «Змішаній колоді» — окремий стовпець для легких, середніх і важких юнітів.'
+            }
+          />
+        </InfoButton>
+      </h2>
+      <p className="muted chance-model">{LEARNER_METHODS.find((m) => m.id === values.LEARNER_METHOD)?.label}</p>
+      {errors.length === 0 ? <ChanceTable learner={learnerSpec(values)} /> : <p className="muted">Виправ помилки вище.</p>}
+    </section>
+  );
+}
+
+export function ConstantsPage({ values, errors, onChange }: Props) {
+  // Page columns; cards in one column are stacked in one grid cell (FSRS spec, 04.12 layout).
+  const columns: (ConstantGroup | 'chances')[][] = [['deck', 'view'], ['learner'], ['chances'], ['run']];
   return (
     <div>
       <div className="toolbar">
-        <button onClick={() => onChange({ ...DEFAULT_VALUES, FILLER_RETURN_GRADES: [...DEFAULT_VALUES.FILLER_RETURN_GRADES] })}>
-          Скинути все до норми
-        </button>
+        <button onClick={() => onChange({ ...DEFAULT_VALUES })}>Скинути все до норми</button>
       </div>
       {errors.length > 0 && (
         <div className="errors">
@@ -215,35 +210,33 @@ export function ConstantsPage({ values, errors, onChange, allResult, onAllResult
       <div className="groups">
         {columns.map((col) => (
           <div key={col.join('+')} className="group-col">
-            {col.map((g) => (
-              <section key={g} className="group">
-                <h2>
-                  {GROUP_LABELS[g]} <GroupInfoButton group={g} />
-                </h2>
-                {g === 'learner' && (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') && (
-                  <div className="toolbar">
-                    Профіль:
-                    {Object.values(EXP2_PROFILES).map((p) => (
-                      <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {REGISTRY.filter((d) => d.group === g && isRelevant(d, values)).map((d) => (
-                  <Field key={d.key} def={d} values={values} onChange={onChange} />
-                ))}
-              </section>
-            ))}
+            {col.map((g) =>
+              g === 'chances' ? (
+                <ChancesCard key={g} values={values} errors={errors} />
+              ) : (
+                <section key={g} className="group">
+                  <h2>
+                    {GROUP_LABELS[g]} <GroupInfoButton group={g} />
+                  </h2>
+                  {g === 'learner' && (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') && (
+                    <div className="toolbar">
+                      Профіль:
+                      {Object.values(EXP2_PROFILES).map((p) => (
+                        <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {REGISTRY.filter((d) => d.group === g && isRelevant(d, values)).map((d) => (
+                    <Field key={d.key} def={d} values={values} onChange={onChange} />
+                  ))}
+                </section>
+              ),
+            )}
           </div>
         ))}
       </div>
-      <section className="learner-chances">
-        <h2>Шанси оцінок: {LEARNER_METHODS.find((m) => m.id === values.LEARNER_METHOD)?.label}</h2>
-        <p className="muted">Для поточних параметрів моделі учня. «5» у заголовках — скільки «5» юніт уже отримав. ТЗ-02 §3</p>
-        {errors.length === 0 ? <ChanceTable learner={learnerSpec(values)} /> : <p className="muted">Виправ помилки вище.</p>}
-      </section>
-      <AllLearners values={values} errors={errors} result={allResult} onResult={onAllResult} />
     </div>
   );
 }

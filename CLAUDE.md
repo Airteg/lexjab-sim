@@ -9,6 +9,8 @@ He does not run, view or edit the site locally: he works only through GitHub (re
 Read before any task:
 - `doc/declaration.md` — goals, decisions, modes, deliverables, stages.
 - `doc/requirements.md` — first-version requirements (deadline mode).
+- `doc/tz-03-core-fsrs.md` — norm of `core` (FSRS).
+- The methodology spec «LexJab: FSRS і режими навчання» (Google Docs, linked from TZ-03): modes, deck rules, plan stages. FSRS is the only algorithm; SM-2 was removed on 04.12.2026 and must not come back. `doc/archive/` is history, not a norm.
 
 ## Language
 
