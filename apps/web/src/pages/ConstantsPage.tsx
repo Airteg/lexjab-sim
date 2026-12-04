@@ -1,10 +1,23 @@
-import { DEFAULT_VALUES, EXP2_PROFILES, GROUP_LABELS, LEARNER_METHODS, REGISTRY, isRelevant, learnerSpec } from '@lexjab/sim';
+import {
+  ADDING_RULE,
+  CONSTANT_DETAILS,
+  DEFAULT_VALUES,
+  EXP2_PROFILES,
+  GROUP_INFO,
+  GROUP_LABELS,
+  LEARNER_METHODS,
+  REGISTRY,
+  isRelevant,
+  learnerSpec,
+} from '@lexjab/sim';
 import type { ConstantDef, ConstantGroup, ConstantValues } from '@lexjab/sim';
 import type { Grade } from '@lexjab/core';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AllLearners } from '../components/AllLearners.tsx';
 import type { AllLearnersResult } from '../components/AllLearners.tsx';
 import { ChanceTable } from '../components/ChanceTable.tsx';
+import { InfoButton, Paragraphs, specUrl } from '../components/InfoButton.tsx';
 import { isChanged, valueText } from '../lib/deviation.ts';
 import { parseNumber } from '../lib/format.ts';
 
@@ -76,17 +89,109 @@ function Field({ def, values, onChange }: { def: ConstantDef; values: ConstantVa
   return (
     <div className={`field${changed ? ' changed' : ''}`}>
       <div className="field-head">
-        <span className="field-label">{def.label}</span>
+        <span className="field-label">
+          <LabelWithInfo label={def.label} info={<ConstantInfo def={def} />} />
+        </span>
         {control}
       </div>
-      <div className="field-note">
-        {def.description} <span className="spec">{def.spec}</span>
-        {changed && <span className="norm"> · норма: {valueText(DEFAULT_VALUES[def.key])}</span>}
-      </div>
-      {def.kind === 'method' && (
-        <div className="method-note">{LEARNER_METHODS.find((m) => m.id === value)?.description}</div>
-      )}
+      {changed && <div className="field-note norm">норма: {valueText(DEFAULT_VALUES[def.key])}</div>}
     </div>
+  );
+}
+
+/** Label text with the info button glued to its last word, so "ⓘ" never wraps onto a line alone. */
+function LabelWithInfo({ label, info }: { label: string; info: ReactNode }) {
+  const cut = label.lastIndexOf(' ');
+  return (
+    <>
+      {label.slice(0, cut + 1)}
+      <span className="nowrap">
+        {label.slice(cut + 1)} {info}
+      </span>
+    </>
+  );
+}
+
+/** Limits as written in TZ-02 §7 terms; extra conditions (sums, EF_START ≥ EF_MIN) are in the text. */
+function limitsText(def: ConstantDef): string {
+  switch (def.kind) {
+    case 'int':
+      if (def.min !== undefined && def.max !== undefined) return `ціле від ${def.min} до ${def.max}`;
+      if (def.min !== undefined) return `ціле ≥ ${def.min}`;
+      return 'ціле';
+    case 'prob':
+      return 'від 0 до 1';
+    case 'grades':
+      return 'будь-які з «1», «3», «5»';
+    case 'method':
+      return 'зі списку моделей';
+  }
+}
+
+function SpecLink({ spec }: { spec: string }) {
+  const url = specUrl(spec);
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer">
+      {spec}
+    </a>
+  ) : (
+    <>{spec}</>
+  );
+}
+
+function ConstantInfo({ def }: { def: ConstantDef }) {
+  return (
+    <InfoButton title={def.label}>
+      <Paragraphs text={CONSTANT_DETAILS[def.key]} />
+      {def.kind === 'method' && (
+        <dl className="info-methods">
+          {LEARNER_METHODS.map((m) => (
+            <div key={m.id}>
+              <dt>{m.label}</dt>
+              <dd>{m.description}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <table className="info-facts">
+        <tbody>
+          <tr>
+            <th>Норма</th>
+            <td>{valueText(DEFAULT_VALUES[def.key])}</td>
+          </tr>
+          <tr>
+            <th>Межі</th>
+            <td>{limitsText(def)}</td>
+          </tr>
+          <tr>
+            <th>Джерело</th>
+            <td>
+              <SpecLink spec={def.spec} />
+            </td>
+          </tr>
+          <tr>
+            <th>Ключ</th>
+            <td>
+              <code>{def.key}</code>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </InfoButton>
+  );
+}
+
+function GroupInfoButton({ group }: { group: ConstantGroup }) {
+  const info = GROUP_INFO[group];
+  return (
+    <InfoButton title={GROUP_LABELS[group]}>
+      <h4>За що відповідає</h4>
+      <Paragraphs text={info.purpose} />
+      <h4>Які константи сюди додаються</h4>
+      <Paragraphs text={info.adding} />
+      <h4>Загальне правило</h4>
+      <Paragraphs text={ADDING_RULE} />
+    </InfoButton>
   );
 }
 
@@ -112,7 +217,9 @@ export function ConstantsPage({ values, errors, onChange, allResult, onAllResult
           <div key={col.join('+')} className="group-col">
             {col.map((g) => (
               <section key={g} className="group">
-                <h2>{GROUP_LABELS[g]}</h2>
+                <h2>
+                  {GROUP_LABELS[g]} <GroupInfoButton group={g} />
+                </h2>
                 {g === 'learner' && (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') && (
                   <div className="toolbar">
                     Профіль:

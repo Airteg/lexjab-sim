@@ -46,3 +46,5 @@ export type { LessonLog, LogEntry, RunInput, RunResult } from './run.ts';
 export { nearestRank, runSeries, summarize } from './series.ts';
 export type { RoundStat, SeriesInput, SeriesResult, Stat } from './series.ts';
 export { SIM_VERSION } from './version.ts';
+export { ADDING_RULE, CONSTANT_DETAILS, GROUP_INFO } from './explain.ts';
+export type { GroupInfo } from './explain.ts';

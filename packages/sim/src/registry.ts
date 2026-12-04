@@ -11,7 +11,7 @@ export type ConstantGroup = 'deck' | 'view' | 'algorithm' | 'learner' | 'run';
 export const GROUP_LABELS: Record<ConstantGroup, string> = {
   deck: 'Колода й урок',
   view: 'Відображення',
-  algorithm: 'Алгоритм',
+  algorithm: 'Алгоритм SM-2',
   learner: 'Модель учня',
   run: 'Прогін і серія',
 };

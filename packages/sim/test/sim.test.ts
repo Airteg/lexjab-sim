@@ -3,6 +3,9 @@ import { DEFAULT_PARAMS } from '@lexjab/core';
 import type { Grade } from '@lexjab/core';
 import { describe, expect, it } from 'vitest';
 import {
+  CONSTANT_DETAILS,
+  GROUP_INFO,
+  GROUP_LABELS,
   DEFAULT_VALUES,
   REGISTRY,
   allLearners,
@@ -221,7 +224,7 @@ describe('§4 run', () => {
   it('records the algorithm and simulator versions with the run', () => {
     const r = runDeck(baseInput(5, 5));
     expect(r.algorithmVersion).toBe('0.2.0');
-    expect(r.simVersion).toBe('0.2.3');
+    expect(r.simVersion).toBe('0.2.4');
   });
 });
 
@@ -336,5 +339,13 @@ describe('§7 registry', () => {
     expect(errors).toHaveLength(3);
     expect(validateValues({ ...DEFAULT_VALUES, DICE_P1: 0.7, DICE_P3: 0.4 })).toHaveLength(1);
     expect(validateValues({ ...DEFAULT_VALUES, MIX_EASY: 0.3, MIX_MEDIUM: 0.7 })).toEqual([]);
+  });
+
+  it('every constant and group has an explanation (info dialog)', () => {
+    for (const d of REGISTRY) expect(CONSTANT_DETAILS[d.key].length).toBeGreaterThan(20);
+    for (const g of Object.keys(GROUP_LABELS) as (keyof typeof GROUP_INFO)[]) {
+      expect(GROUP_INFO[g].purpose.length).toBeGreaterThan(20);
+      expect(GROUP_INFO[g].adding.length).toBeGreaterThan(20);
+    }
   });
 });
