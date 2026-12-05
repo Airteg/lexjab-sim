@@ -6,6 +6,7 @@ import {
   GROUP_INFO,
   GROUP_LABELS,
   LEARNER_METHODS,
+  R_PROFILES,
   REGISTRY,
   isRelevant,
   learnerSpec,
@@ -51,11 +52,11 @@ function Field({ def, values, onChange }: { def: ConstantDef; values: ConstantVa
   const set = (v: ConstantValues[typeof def.key]) => onChange({ ...values, [def.key]: v });
   const value = values[def.key];
   let control;
-  if (def.kind === 'int' || def.kind === 'prob') {
+  if (def.kind === 'int' || def.kind === 'prob' || def.kind === 'number') {
     control = <NumberField value={value as number} onChange={set} />;
   } else {
     control = (
-      <select value={value as string} onChange={(e) => set(e.target.value as ConstantValues['LEARNER_METHOD'])}>
+      <select value={value as string} onChange={(e) => set(e.target.value as ConstantValues['LEARNER_METHOD'] & ConstantValues['MEM_SPLIT'])}>
         {def.options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
@@ -100,6 +101,12 @@ function limitsText(def: ConstantDef): string {
       return 'ціле';
     case 'prob':
       return 'від 0 до 1';
+    case 'number': {
+      const lo = def.minExclusive ? `> ${def.min}` : `≥ ${def.min}`;
+      return def.max !== undefined ? `число ${lo}, ≤ ${def.max}` : `число ${lo}`;
+    }
+    case 'choice':
+      return def.options.map((o) => o.label).join(' / ');
     case 'method':
       return 'зі списку моделей';
   }
@@ -181,7 +188,7 @@ function ChancesCard({ values, errors }: { values: ConstantValues; errors: strin
         <InfoButton title="Шанси оцінок">
           <Paragraphs
             text={
-              'Шанси «1» / «3» / «5» у відсотках для поточних параметрів обраної моделі учня (ТЗ-02 §3).\n\nРядки — стан юніта: «Доки не згаданий» — юніт ще жодного разу не мав «3» чи «5»; «Після успіху: k» — юніт уже мав успіх і отримав k «5».\n\nУ «Змішаній колоді» — окремий стовпець для легких, середніх і важких юнітів.'
+              'Шанси «1» / «3» / «5» у відсотках для поточних параметрів обраної моделі учня (ТЗ-02 §3).\n\nРядки — стан юніта: «Доки не згаданий» — юніт ще жодного разу не мав «3» чи «5»; «Після успіху: k» — юніт уже мав успіх і отримав k «5».\n\nУ «Змішаній колоді» — окремий розділ для легких, середніх і важких юнітів.\n\nУ «R-учня» шанси залежать від паузи: показано перший тест і юніт, що на першому тесті отримав «5», через 2 години, 1, 2 і 7 днів (ТЗ-04 §7).'
             }
           />
         </InfoButton>
@@ -223,6 +230,19 @@ export function ConstantsPage({ values, errors, onChange }: Props) {
                       Профіль:
                       {Object.values(EXP2_PROFILES).map((p) => (
                         <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {g === 'learner' && values.LEARNER_METHOD === 'rLearner' && (
+                    <div className="toolbar">
+                      Профіль:
+                      {Object.values(R_PROFILES).map((p) => (
+                        <button
+                          key={p.label}
+                          onClick={() => onChange({ ...values, MEM_P_FIRST: p.pFirst, MEM_S_MULT: p.sMult, MEM_SHARE5: p.share5 })}
+                        >
                           {p.label}
                         </button>
                       ))}

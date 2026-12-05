@@ -2,6 +2,8 @@
 // Labels and descriptions are UI text, therefore Ukrainian.
 // SM-2 constants (EF, fillers) and the TZ-01 run constants were removed on 04.12.2026: FSRS only.
 import { EXP2_PROFILES } from './learners.ts';
+import { R_PROFILES } from './memory.ts';
+import type { DaySchedule, SuccessSplit } from './memory.ts';
 import type { LearnerMethodId, LearnerSpec } from './learners.ts';
 
 export type ConstantGroup = 'deck' | 'view' | 'learner' | 'run';
@@ -19,6 +21,8 @@ export interface ConstantValues {
   UNITS_PER_LESSON: number;
   LESSONS_PER_DAY: number;
   EXIT_STREAK: number;
+  DAY_START_HOUR: number;
+  DAY_END_HOUR: number;
   LEARNER_METHOD: LearnerMethodId;
   DICE_P1: number;
   DICE_P3: number;
@@ -28,6 +32,12 @@ export interface ConstantValues {
   FORGET: number;
   MIX_EASY: number;
   MIX_MEDIUM: number;
+  MEM_P_FIRST: number;
+  MEM_S_MULT: number;
+  MEM_UNIT_SPREAD: number;
+  MEM_SPLIT: SuccessSplit;
+  MEM_R5: number;
+  MEM_SHARE5: number;
   RUNS: number;
   BASE_SEED: number;
   PERCENTILE: number;
@@ -44,6 +54,13 @@ interface Base<K extends ConstantKey> {
   readonly spec: string;
   /** Shown only for these learner methods; absent = always shown. */
   readonly methods?: readonly LearnerMethodId[];
+  /** Extra visibility condition (e.g. a parameter of one split rule only). */
+  readonly visibleIf?: (v: ConstantValues) => boolean;
+}
+
+export interface ChoiceOption {
+  readonly id: string;
+  readonly label: string;
 }
 
 export interface MethodOption {
@@ -83,11 +100,24 @@ export const LEARNER_METHODS: readonly MethodOption[] = [
     description:
       'Перед першим уроком кожен юніт випадково стає легким, середнім або важким. Далі — правило «Вчиться»: легкий юніт як у сильного учня, середній — як у середнього, важкий — як у слабкого.',
   },
+  {
+    id: 'rLearner',
+    label: 'R-учень',
+    description:
+      'Оцінка залежить від паузи: учень має власну «справжню пам\'ять» FSRS на кожен юніт і згадує його з імовірністю R, що падає з часом (паузи рахуються в годинах уроків). На першому тесті шанс «1» — окрема константа. Успіх ділиться на «3» і «5» порогом R або сталою часткою. ТЗ-04.',
+  },
+];
+
+export const SPLIT_OPTIONS: readonly ChoiceOption[] = [
+  { id: 'threshold', label: 'поріг R' },
+  { id: 'shares', label: 'частки' },
 ];
 
 export type ConstantDef =
   | (Base<ConstantKey> & { readonly kind: 'int'; readonly min?: number; readonly max?: number })
   | (Base<ConstantKey> & { readonly kind: 'prob' })
+  | (Base<ConstantKey> & { readonly kind: 'number'; readonly min: number; readonly minExclusive?: boolean; readonly max?: number })
+  | (Base<ConstantKey> & { readonly kind: 'choice'; readonly options: readonly ChoiceOption[] })
   | (Base<ConstantKey> & { readonly kind: 'method'; readonly options: readonly MethodOption[] });
 
 const avg = EXP2_PROFILES.average;
@@ -97,6 +127,8 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   UNITS_PER_LESSON: 5,
   LESSONS_PER_DAY: 5,
   EXIT_STREAK: 2,
+  DAY_START_HOUR: 10,
+  DAY_END_HOUR: 20,
   LEARNER_METHOD: 'exp2',
   DICE_P1: 0.2,
   DICE_P3: 0.4,
@@ -106,6 +138,12 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   FORGET: 0.05,
   MIX_EASY: 0.3,
   MIX_MEDIUM: 0.5,
+  MEM_P_FIRST: R_PROFILES.average.pFirst,
+  MEM_S_MULT: R_PROFILES.average.sMult,
+  MEM_UNIT_SPREAD: 0.3,
+  MEM_SPLIT: 'threshold',
+  MEM_R5: 0.9,
+  MEM_SHARE5: R_PROFILES.average.share5,
   RUNS: 1000,
   BASE_SEED: 1,
   PERCENTILE: 90,
@@ -117,6 +155,8 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'UNITS_PER_LESSON', group: 'deck', kind: 'int', min: 1, label: 'Юнітів в уроці', description: 'Скільки тестових місць в одному уроці.', spec: 'Специфікація FSRS §5' },
   { key: 'LESSONS_PER_DAY', group: 'deck', kind: 'int', min: 1, label: 'Уроків на день', description: 'Скільки уроків учень проходить за день.', spec: 'Специфікація FSRS §5' },
   { key: 'EXIT_STREAK', group: 'deck', kind: 'int', min: 1, label: '«5» поспіль для виходу з раунду', description: 'Новий юніт проходить раунд, доки не отримає стільки «5» поспіль.', spec: 'Специфікація FSRS §4' },
+  { key: 'DAY_START_HOUR', group: 'deck', kind: 'int', min: 0, max: 23, label: 'Початок робочого дня, година', description: 'Робочий день ділиться на рівні частини — уроки.', spec: 'Специфікація FSRS §5' },
+  { key: 'DAY_END_HOUR', group: 'deck', kind: 'int', min: 1, max: 24, label: 'Кінець робочого дня, година', description: 'Більше за початок.', spec: 'Специфікація FSRS §5' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
   { key: 'DICE_P1', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P1 — шанс «1»', description: 'На кожному тесті.', spec: 'ТЗ-02 §3.2' },
   { key: 'DICE_P3', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P3 — шанс «3»', description: 'На кожному тесті. Шанс «5» — решта: 1 − P1 − P3.', spec: 'ТЗ-02 §3.2' },
@@ -126,6 +166,12 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'FORGET', group: 'learner', kind: 'prob', methods: ['forget'], label: 'F — шанс забути', description: 'Шанс «1» після першого успіху.', spec: 'ТЗ-02 §3.4' },
   { key: 'MIX_EASY', group: 'learner', kind: 'prob', methods: ['mixed'], label: 'Л — частка легких юнітів', description: 'Легкий юніт оцінюється як у сильного учня.', spec: 'ТЗ-02 §3.5' },
   { key: 'MIX_MEDIUM', group: 'learner', kind: 'prob', methods: ['mixed'], label: 'С — частка середніх юнітів', description: 'Середній — як у середнього учня. Частка важких (як у слабкого) — решта: 1 − Л − С.', spec: 'ТЗ-02 §3.5' },
+  { key: 'MEM_P_FIRST', group: 'learner', kind: 'prob', methods: ['rLearner'], label: 'Шанс «1» на першому тесті', description: 'R першого тесту = 1 − цей шанс.', spec: 'ТЗ-04 §4.1' },
+  { key: 'MEM_S_MULT', group: 'learner', kind: 'number', min: 0, minExclusive: true, methods: ['rLearner'], label: 'Множник стабільності учня', description: 'Масштабує S у формулі R. 1 — стандартні параметри FSRS.', spec: 'ТЗ-04 §4.1' },
+  { key: 'MEM_UNIT_SPREAD', group: 'learner', kind: 'number', min: 0, max: 0.9, methods: ['rLearner'], label: 'Розкид юнітів Δ', description: 'Множник юніта = множник учня × (1 − Δ … 1 + Δ).', spec: 'ТЗ-04 §4.2' },
+  { key: 'MEM_SPLIT', group: 'learner', kind: 'choice', options: SPLIT_OPTIONS, methods: ['rLearner'], label: 'Як ділити успіх на «3» і «5»', description: 'Поріг R або стала частка «5».', spec: 'ТЗ-04 §5' },
+  { key: 'MEM_R5', group: 'learner', kind: 'prob', methods: ['rLearner'], visibleIf: (v) => v.MEM_SPLIT === 'threshold', label: 'Поріг R для «5»', description: 'R ≥ поріг → «5», інакше «3».', spec: 'ТЗ-04 §5' },
+  { key: 'MEM_SHARE5', group: 'learner', kind: 'prob', methods: ['rLearner'], visibleIf: (v) => v.MEM_SPLIT === 'shares', label: 'Частка «5» серед успіхів', description: 'Решта успіхів — «3».', spec: 'ТЗ-04 §5' },
   { key: 'RUNS', group: 'run', kind: 'int', min: 1, label: 'Прогонів у серії', description: 'Скільки прогонів рахувати для статистики.', spec: 'ТЗ-02 §6' },
   { key: 'BASE_SEED', group: 'run', kind: 'int', min: 0, label: 'Початкове зерно', description: 'Прогін № i отримує зерно BASE_SEED + i. Те саме зерно — той самий прогін.', spec: 'ТЗ-02 §2' },
   { key: 'PERCENTILE', group: 'run', kind: 'int', min: 1, max: 100, label: 'Гарантія, %', description: 'У скількох відсотках прогонів результат не гірший за показаний.', spec: 'ТЗ-02 §6' },
@@ -143,6 +189,13 @@ export function validateValues(v: ConstantValues): string[] {
       else if (def.max !== undefined && value > def.max) errors.push(`${def.label}: не більше ${def.max}`);
     } else if (def.kind === 'prob') {
       if (typeof value !== 'number' || !(value >= 0 && value <= 1)) errors.push(`${def.label}: від 0 до 1`);
+    } else if (def.kind === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) errors.push(`${def.label}: має бути число`);
+      else if (def.minExclusive ? !(value > def.min) : value < def.min) {
+        errors.push(`${def.label}: ${def.minExclusive ? 'більше' : 'не менше'} ${def.min}`);
+      } else if (def.max !== undefined && value > def.max) errors.push(`${def.label}: не більше ${def.max}`);
+    } else if (def.kind === 'choice') {
+      if (!def.options.some((o) => o.id === value)) errors.push(`${def.label}: невідомий варіант`);
     } else if (!def.options.some((o) => o.id === value)) {
       errors.push(`${def.label}: невідомий метод`);
     }
@@ -150,12 +203,13 @@ export function validateValues(v: ConstantValues): string[] {
   // Small tolerance: 0.3 + 0.7 must pass despite floating point.
   if (v.DICE_P1 + v.DICE_P3 > 1 + 1e-9) errors.push('Кубик: P1 + P3 не більше 1');
   if (v.MIX_EASY + v.MIX_MEDIUM > 1 + 1e-9) errors.push('Змішана колода: Л + С не більше 1');
+  if (v.DAY_END_HOUR <= v.DAY_START_HOUR) errors.push('Кінець робочого дня: пізніше за початок');
   return errors;
 }
 
 /** Whether a constant is shown for the selected learner method. */
 export function isRelevant(def: ConstantDef, v: ConstantValues): boolean {
-  return def.methods === undefined || def.methods.includes(v.LEARNER_METHOD);
+  return (def.methods === undefined || def.methods.includes(v.LEARNER_METHOD)) && (def.visibleIf?.(v) ?? true);
 }
 
 /** Learner spec for a given method, with parameters taken from the constants (spec 02 §3). */
@@ -171,5 +225,20 @@ export function learnerSpec(v: ConstantValues, method: LearnerMethodId = v.LEARN
       return { method, c1: v.C1, d1: v.D1, e1: v.E1, f: v.FORGET };
     case 'mixed':
       return { method, easy: v.MIX_EASY, medium: v.MIX_MEDIUM };
+    case 'rLearner':
+      return {
+        method,
+        pFirst: v.MEM_P_FIRST,
+        sMult: v.MEM_S_MULT,
+        unitSpread: v.MEM_UNIT_SPREAD,
+        split: v.MEM_SPLIT,
+        r5: v.MEM_R5,
+        share5: v.MEM_SHARE5,
+      };
   }
+}
+
+/** Working-day schedule from the constants (TZ-04 §3). */
+export function daySchedule(v: ConstantValues): DaySchedule {
+  return { dayStartHour: v.DAY_START_HOUR, dayEndHour: v.DAY_END_HOUR, lessonsPerDay: v.LESSONS_PER_DAY };
 }

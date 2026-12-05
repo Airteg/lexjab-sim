@@ -1,5 +1,7 @@
 // Learner models (spec 02 §3). New methods are added next to existing ones.
 import type { Grade } from '@lexjab/core';
+import { fsrsCurve, DEFAULT_FSRS_PARAMS } from '@lexjab/core';
+import type { RLearnerParams } from './memory.ts';
 import type { Rand } from './rng.ts';
 
 /** Per-unit history the learner may use; counted over the whole run, not per round. */
@@ -34,7 +36,8 @@ export type LearnerSpec =
   | ({ readonly method: 'dice' } & DiceParams)
   | ({ readonly method: 'exp2' } & Exp2Params)
   | ({ readonly method: 'forget' } & Exp2Params & { readonly f: number })
-  | ({ readonly method: 'mixed' } & MixShares);
+  | ({ readonly method: 'mixed' } & MixShares)
+  | ({ readonly method: 'rLearner' } & RLearnerParams);
 
 export type LearnerMethodId = LearnerSpec['method'];
 
@@ -120,8 +123,11 @@ export function mixed(shares: MixShares, itemIds: readonly string[], rand: Rand)
   };
 }
 
+/** Learners whose grades do not depend on the pause (spec 02 §3). The R-learner (TZ-04) has its own API in memory.ts. */
+export type PauseFreeSpec = Exclude<LearnerSpec, { method: 'rLearner' }>;
+
 /** Builds the grade function of a run. `rand` is the run's generator (spec 02 §2). */
-export function learnerFromSpec(spec: LearnerSpec, itemIds: readonly string[], rand: Rand): GradeFn {
+export function learnerFromSpec(spec: PauseFreeSpec, itemIds: readonly string[], rand: Rand): GradeFn {
   switch (spec.method) {
     case 'ideal':
       return ideal();
@@ -181,5 +187,35 @@ export function chanceTable(spec: LearnerSpec): ChanceTable {
         })),
       };
     }
+    case 'rLearner':
+      return rLearnerTable(spec);
   }
+}
+
+/** Pauses after a first «5» shown in the chance table (TZ-04 §7), in days. */
+const R_PAUSES: readonly [string, number][] = [
+  ['Після першої «5»: через 2 год', 2 / 24],
+  ['через 1 день', 1],
+  ['через 2 дні', 2],
+  ['через 7 днів', 7],
+];
+
+/** Chances 1 / 3 / 5 for a given R under the split rule (TZ-04 §5). */
+export function chancesFromR(r: number, p: RLearnerParams): Chances {
+  if (p.split === 'threshold') return r >= p.r5 ? { 1: 1 - r, 3: 0, 5: r } : { 1: 1 - r, 3: r, 5: 0 };
+  return { 1: 1 - r, 3: r * (1 - p.share5), 5: r * p.share5 };
+}
+
+/** TZ-04 §7: first test, then R of a unit whose first test was a «5» (Good), k_u = sMult. */
+function rLearnerTable(p: RLearnerParams): ChanceTable {
+  const s0 = DEFAULT_FSRS_PARAMS.w[2] as number; // S after the first Good (TZ-03 §6.1, S0(3) = w2)
+  return {
+    columns: ['Перший тест', ...R_PAUSES.map(([label]) => label)],
+    rows: [
+      {
+        label: 'R-учень',
+        cells: [chancesFromR(1 - p.pFirst, p), ...R_PAUSES.map(([, t]) => chancesFromR(fsrsCurve(p.sMult * s0, t), p))],
+      },
+    ],
+  };
 }

@@ -194,6 +194,18 @@ export function fsrsRetrievability(
   return roundTo(retrievabilityRaw(derived(params), unit.s, t), params.roundDigits);
 }
 
+/**
+ * Forgetting curve R(t, S) for a real-valued pause t in days (TZ-03 §6.3), rounded like `fsrsRetrievability`.
+ * The scheduler counts whole days; the R-learner of TZ-04 needs hours, hence this separate entry point.
+ */
+export function fsrsCurve(s: number, t: number, params: FsrsParams = DEFAULT_FSRS_PARAMS): number {
+  checkParams(params);
+  if (!(s > 0) || !(t >= 0)) {
+    throw new CoreError('INVALID_MOMENT', `Curve needs S > 0 and t >= 0, got S ${s}, t ${t}`);
+  }
+  return roundTo(retrievabilityRaw(derived(params), s, t), params.roundDigits);
+}
+
 /** Interval in days for stability `s`, without fuzz (TZ-03 §6.1, I(S)). */
 export function fsrsInterval(s: number, params: FsrsParams = DEFAULT_FSRS_PARAMS): number {
   checkParams(params);
