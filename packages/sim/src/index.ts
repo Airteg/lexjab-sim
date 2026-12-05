@@ -3,6 +3,7 @@ export {
   MIX_PROFILES,
   assignDifficulty,
   chanceTable,
+  chancesFromR,
   dice,
   exp2,
   exp2Chances,
@@ -23,17 +24,31 @@ export type {
   LearnerMethodId,
   LearnerSpec,
   MixShares,
+  PauseFreeSpec,
 } from './learners.ts';
+export {
+  MemoryError,
+  R_PROFILES,
+  createMemory,
+  gradeFromR,
+  gradeMemory,
+  lessonHour,
+  memoryRetrievability,
+  momentInDays,
+} from './memory.ts';
+export type { DaySchedule, MemoryState, MemoryUnit, RLearnerParams, SuccessSplit } from './memory.ts';
 export {
   DEFAULT_VALUES,
   GROUP_LABELS,
   LEARNER_METHODS,
   REGISTRY,
+  SPLIT_OPTIONS,
+  daySchedule,
   isRelevant,
   learnerSpec,
   validateValues,
 } from './registry.ts';
-export type { ConstantDef, ConstantGroup, ConstantKey, ConstantValues, MethodOption } from './registry.ts';
+export type { ChoiceOption, ConstantDef, ConstantGroup, ConstantKey, ConstantValues, MethodOption } from './registry.ts';
 export { mulberry32 } from './rng.ts';
 export type { Rand } from './rng.ts';
 export { SIM_VERSION } from './version.ts';

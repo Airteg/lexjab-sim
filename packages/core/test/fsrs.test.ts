@@ -8,6 +8,7 @@ import {
   FSRS_W_LOWER,
   FSRS_W_UPPER,
   createFsrsUnit,
+  fsrsCurve,
   fsrsInterval,
   fsrsRetrievability,
   fsrsReview,
@@ -197,6 +198,19 @@ describe('TZ-03 §6.3 retrievability', () => {
   it('is rounded to 4 digits', () => {
     const r = fsrsRetrievability(round([3]), 20);
     expect(Number(r.toFixed(4))).toBe(r);
+  });
+});
+
+describe('TZ-03 §6.3 fsrsCurve (real-valued pause)', () => {
+  it('equals retrievability for whole days and accepts hours', () => {
+    const u = play([[3, 0, 1], [3, 2, 1]]);
+    expect(fsrsCurve(u.s as number, 18)).toBe(fsrsRetrievability(u, 20));
+    expect(fsrsCurve(2.3065, 2 / 24)).toBe(0.9946);
+    expect(fsrsCurve(0.212, 2 / 24)).toBe(0.951);
+  });
+  it('rejects S <= 0 or t < 0', () => {
+    expect(codeOf(() => fsrsCurve(0, 1))).toBe('INVALID_MOMENT');
+    expect(codeOf(() => fsrsCurve(1, -0.1))).toBe('INVALID_MOMENT');
   });
 });
 

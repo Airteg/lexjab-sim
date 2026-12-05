@@ -11,6 +11,7 @@ export {
   FSRS_W_LOWER,
   FSRS_W_UPPER,
   createFsrsUnit,
+  fsrsCurve,
   fsrsInterval,
   fsrsRetrievability,
   fsrsReview,
