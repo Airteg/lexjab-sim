@@ -1,4 +1,4 @@
-import { BUTTON_MAP_OPTIONS, DEFAULT_VALUES, LEARNER_METHODS, ROUND_MODE_OPTIONS, SPLIT_OPTIONS } from '@lexjab/sim';
+import { BUTTON_MAP_OPTIONS, DEFAULT_VALUES, LEARNER_METHODS, REGISTRY, ROUND_MODE_OPTIONS, SPLIT_OPTIONS, isRelevant } from '@lexjab/sim';
 import type { ConstantKey, ConstantValues } from '@lexjab/sim';
 
 export function valueText(v: ConstantValues[ConstantKey]): string {
@@ -9,4 +9,13 @@ export function valueText(v: ConstantValues[ConstantKey]): string {
 
 export function isChanged(key: ConstantKey, values: ConstantValues): boolean {
   return valueText(values[key]) !== valueText(DEFAULT_VALUES[key]);
+}
+
+/** Constants that differ from the norm (spec defaults); parameters of other learner models are skipped. */
+export function deviations(values: ConstantValues): { label: string; value: string; norm: string }[] {
+  return REGISTRY.filter((d) => isRelevant(d, values) && isChanged(d.key, values)).map((d) => ({
+    label: d.label,
+    value: valueText(values[d.key]),
+    norm: valueText(DEFAULT_VALUES[d.key]),
+  }));
 }

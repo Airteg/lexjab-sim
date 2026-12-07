@@ -1,8 +1,9 @@
 import { ALGORITHM_VERSION } from '@lexjab/core';
 import { validateValues } from '@lexjab/sim';
-import type { ConstantValues } from '@lexjab/sim';
-import { useEffect, useMemo, useState } from 'react';
+import type { ConstantValues, RunResult } from '@lexjab/sim';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadValues, saveValues } from './lib/storage.ts';
+import { useHeightVar } from './lib/sticky.ts';
 import { SITE_VERSION, buildStamp } from './version.ts';
 import { ConstantsPage } from './pages/ConstantsPage.tsx';
 import { Placeholder } from './pages/Placeholder.tsx';
@@ -23,9 +24,14 @@ function tabFromHash(): Tab {
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [values, setValues] = useState<ConstantValues>(loadValues);
+  const [seed, setSeed] = useState<number>(values.BASE_SEED);
+  // The last run survives tab switches; it is recomputed only by «Прогнати».
+  const [runResult, setRunResult] = useState<RunResult | null>(null);
   const errors = useMemo(() => validateValues(values), [values]);
 
   useEffect(() => saveValues(values), [values]);
+  const navRef = useRef<HTMLElement>(null);
+  useHeightVar(navRef, '--nav-h');
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
     addEventListener('hashchange', onHash);
@@ -45,7 +51,7 @@ export function App() {
           версія {SITE_VERSION} · алгоритм {ALGORITHM_VERSION} · зібрано {buildStamp()}
         </span>
       </header>
-      <nav>
+      <nav ref={navRef}>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
             {t.label}
@@ -54,7 +60,9 @@ export function App() {
       </nav>
       <main>
         {tab === 'constants' && <ConstantsPage values={values} errors={errors} onChange={setValues} />}
-        {tab === 'run' && <RunPage values={values} errors={errors} />}
+        {tab === 'run' && (
+          <RunPage values={values} errors={errors} seed={seed} onSeed={setSeed} result={runResult} onResult={setRunResult} />
+        )}
         {tab === 'series' && <Placeholder what="Серія" />}
       </main>
     </div>
