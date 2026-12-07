@@ -1,0 +1,145 @@
+// One run of a deadline deck (TZ-05 §11): deck engine of core + a learner model, from the first lesson to the deadline.
+import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, nextLesson } from '@lexjab/core';
+import type { Deck, DeckReport, FsrsRating, Grade, Moment } from '@lexjab/core';
+import { learnerFromSpec } from './learners.ts';
+import type { GradeFn, LearnerSpec } from './learners.ts';
+import { createMemory, gradeMemory, memoryRetrievability } from './memory.ts';
+import type { MemoryState } from './memory.ts';
+import { daySchedule, deckSettings, learnerSpec, validateValues } from './registry.ts';
+import type { ConstantValues } from './registry.ts';
+import { mulberry32 } from './rng.ts';
+import { SIM_VERSION } from './version.ts';
+
+/** One journal row (TZ-05 §11; FSRS spec §3). */
+export interface JournalEvent {
+  readonly itemId: string;
+  readonly type: 'test' | 'intro';
+  /** Raw button 1 / 3 / 5; null for an introduction. */
+  readonly button: Grade | null;
+  readonly day: number;
+  readonly lesson: number;
+  /** Rules version: algorithm version / BUTTON_MAP / ROUND_MODE. */
+  readonly rules: string;
+  /** FSRS rating applied to the scheduler state, if any. */
+  readonly rating: FsrsRating | null;
+  /** Scheduler D and S after the event. */
+  readonly d: number | null;
+  readonly s: number | null;
+}
+
+/** Everything needed to repeat the run (TZ-05 §11). */
+export interface RunParams {
+  readonly algorithmVersion: string;
+  readonly simVersion: string;
+  readonly seed: number;
+  readonly learner: LearnerSpec;
+  readonly values: ConstantValues;
+}
+
+/** Planner readiness vs the R-learner's true memory at the deadline (TZ-05 §10). */
+export interface TrueReadiness {
+  readonly units: readonly { readonly itemId: string; readonly rTrue: number; readonly readyTrue: boolean; readonly readyPlanner: boolean }[];
+  readonly readyCount: number;
+  /** Ready by the planner, not by the true memory. */
+  readonly plannerOnly: number;
+  /** Ready by the true memory, not by the planner. */
+  readonly memoryOnly: number;
+}
+
+export interface RunResult {
+  readonly params: RunParams;
+  readonly journal: readonly JournalEvent[];
+  readonly deck: Deck;
+  readonly report: DeckReport;
+  /** Only for the R-learner. */
+  readonly trueReadiness: TrueReadiness | null;
+}
+
+export class RunError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RunError';
+  }
+}
+
+/** Runs one deck (TZ-05 §11). Same values and seed give the same result. */
+export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED): RunResult {
+  const errors = validateValues(values);
+  if (errors.length > 0) throw new RunError(errors.join('; '));
+
+  const ids = Array.from({ length: values.DECK_SIZE }, (_, i) => `U${i}`);
+  const rand = mulberry32(seed);
+  const spec = learnerSpec(values);
+  const schedule = daySchedule(values);
+  const settings = deckSettings(values);
+  const rules = `${ALGORITHM_VERSION}/${settings.buttonMap}/${ROUND_LABEL[settings.roundMode]}`;
+
+  // Step 1: the learner model draws its start numbers before the first lesson (TZ-02 §3.5, TZ-04 §4.2).
+  let memory: MemoryState | null = null;
+  let gradeFn: GradeFn | null = null;
+  if (spec.method === 'rLearner') memory = createMemory(ids, spec, rand);
+  else gradeFn = learnerFromSpec(spec, ids, rand);
+  const successes = new Map<string, number>();
+  const fives = new Map<string, number>();
+
+  let deck = createDeck(ids, settings);
+  const journal: JournalEvent[] = [];
+  const unitOf = (d: Deck, id: string) => d.units.find((u) => u.itemId === id);
+
+  // Step 2: every lesson of days 0 .. deadline − 1.
+  for (let day = 0; day < settings.deadlineDays; day++) {
+    for (let lesson = 1; lesson <= settings.lessonsPerDay; lesson++) {
+      const now: Moment = { day, lesson };
+      deck = nextLesson(deck, now);
+      for (const id of deck.introItems) {
+        const u = unitOf(deck, id);
+        journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
+      }
+      for (const id of deck.lessonItems) {
+        let button: Grade;
+        if (memory !== null && spec.method === 'rLearner') {
+          const g = gradeMemory(memory, id, now, spec, schedule, rand);
+          memory = g.state;
+          button = g.grade;
+        } else {
+          button = (gradeFn as GradeFn)({ itemId: id, successes: successes.get(id) ?? 0, fives: fives.get(id) ?? 0 }, rand);
+        }
+        if (button !== 1) successes.set(id, (successes.get(id) ?? 0) + 1);
+        if (button === 5) fives.set(id, (fives.get(id) ?? 0) + 1);
+        deck = applyGrade(deck, id, button);
+        const u = unitOf(deck, id);
+        journal.push({ itemId: id, type: 'test', button, day, lesson, rules, rating: deck.lastApplied?.rating ?? null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
+      }
+    }
+  }
+
+  // Step 3: stop after the last lesson of the day before the deadline.
+  const report = deckReport(deck);
+  let trueReadiness: TrueReadiness | null = null;
+  if (memory !== null && spec.method === 'rLearner') {
+    // True R at «deadline day, lesson 1» (TZ-05 §10, invented moment).
+    const at: Moment = { day: settings.deadlineDays, lesson: 1 };
+    const mem = memory;
+    const units = report.units.map((u) => {
+      const rTrue = memoryRetrievability(mem, u.itemId, at, spec, schedule);
+      return { itemId: u.itemId, rTrue, readyTrue: rTrue >= settings.readyR, readyPlanner: u.ready };
+    });
+    trueReadiness = {
+      units,
+      readyCount: units.filter((u) => u.readyTrue).length,
+      plannerOnly: units.filter((u) => u.readyPlanner && !u.readyTrue).length,
+      memoryOnly: units.filter((u) => !u.readyPlanner && u.readyTrue).length,
+    };
+  }
+
+  return {
+    params: { algorithmVersion: ALGORITHM_VERSION, simVersion: SIM_VERSION, seed, learner: spec, values: { ...values } },
+    journal,
+    deck,
+    report,
+    trueReadiness,
+  };
+}
+
+/** Ukrainian letters of the round variants, for the journal and the UI. */
+export const ROUND_LABEL: Record<'a' | 'b' | 'c', string> = { a: 'а', b: 'б', c: 'в' };

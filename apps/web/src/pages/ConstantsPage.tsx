@@ -54,9 +54,24 @@ function Field({ def, values, onChange }: { def: ConstantDef; values: ConstantVa
   let control;
   if (def.kind === 'int' || def.kind === 'prob' || def.kind === 'number') {
     control = <NumberField value={value as number} onChange={set} />;
+  } else if (def.kind === 'intChoice') {
+    control = (
+      <select value={value as number} onChange={(e) => set(Number(e.target.value))}>
+        {def.options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    );
   } else {
     control = (
-      <select value={value as string} onChange={(e) => set(e.target.value as ConstantValues['LEARNER_METHOD'] & ConstantValues['MEM_SPLIT'])}>
+      <select
+        value={value as string}
+        onChange={(e) =>
+          set(e.target.value as ConstantValues['LEARNER_METHOD'] & ConstantValues['MEM_SPLIT'] & ConstantValues['BUTTON_MAP'] & ConstantValues['ROUND_MODE'])
+        }
+      >
         {def.options.map((o) => (
           <option key={o.id} value={o.id}>
             {o.label}
@@ -107,6 +122,8 @@ function limitsText(def: ConstantDef): string {
     }
     case 'choice':
       return def.options.map((o) => o.label).join(' / ');
+    case 'intChoice':
+      return def.options.join(' / ');
     case 'method':
       return 'зі списку моделей';
   }
