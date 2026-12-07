@@ -5,7 +5,6 @@ import {
   DEFAULT_DECK_SETTINGS,
   applyGrade,
   createDeck,
-  deadlineR,
   deckReport,
   nextLesson,
 } from '../src/index.ts';
@@ -72,123 +71,118 @@ describe('TZ-05 §4 constants', () => {
 });
 
 describe('TZ-05 §13 control examples', () => {
-  it('example 1: new-per-day limit, ready units on free slots, last lesson', () => {
-    const { deck, log } = play(5, { unitsPerLesson: 3, lessonsPerDay: 3, deadlineDays: 2, newPerDay: 2 }, all5);
+  it('example 1: the run of 07.12 — new units first, introductions take slots, no empty slots', () => {
+    // 25 units, 5 × 5, deadline 2 days, ideal learner (always «5»), NEW_PER_DAY 8.
+    const { deck, log } = play(25, { unitsPerLesson: 5, lessonsPerDay: 5, deadlineDays: 2 }, all5);
     expect(log).toEqual([
-      row('д0 у1', 'U0 U1', '—'),
-      row('д0 у2', '—', 'U0 5, U1 5'),
-      row('д0 у3', '—', 'U0 5, U1 5'),
-      row('д1 у1', 'U2 U3', 'U0 5, U1 5'),
-      row('д1 у2', '—', 'U2 5, U3 5'),
-      row('д1 у3', '—', 'U2 5, U3 5'),
+      row('д0 у1', 'U0 U1 U2 U3 U4', '—'),
+      row('д0 у2', 'U5 U6 U7', 'U0 5, U1 5'),
+      row('д0 у3', '—', 'U2 5, U3 5, U4 5, U5 5, U6 5'),
+      row('д0 у4', '—', 'U7 5, U0 5, U1 5, U2 5, U3 5'),
+      row('д0 у5', '—', 'U4 5, U5 5, U6 5, U7 5, U0 5'),
+      row('д1 у1', 'U8 U9 U10 U11 U12', '—'),
+      row('д1 у2', 'U13 U14 U15', 'U8 5, U9 5'),
+      row('д1 у3', '—', 'U10 5, U11 5, U12 5, U13 5, U14 5'),
+      row('д1 у4', '—', 'U15 5, U8 5, U9 5, U10 5, U11 5'),
+      row('д1 у5', '—', 'U12 5, U13 5, U14 5, U15 5, U1 5'),
     ]);
     const rep = deckReport(deck);
-    expect(rep.units.map((u) => [u.itemId, u.s, u.rDeadline])).toEqual([
-      ['U0', 7.3192, 0.9808],
-      ['U1', 7.3192, 0.9808],
-      ['U2', 2.3065, 0.9468],
-      ['U3', 2.3065, 0.9468],
-      ['U4', null, 0],
+    expect(rep.units.slice(0, 2).map((u) => [u.itemId, u.s, u.rDeadline, u.tests])).toEqual([
+      ['U0', 2.3065, 0.9095, 3],
+      ['U1', 7.3192, 0.9808, 3],
     ]);
-    expect(rep.units[4]?.introduced).toBe(false);
-    expect(rep.readyCount).toBe(4);
-    expect(rep.goalReached).toBe(false); // 80% < 90%
+    expect(rep.units.slice(2, 8).every((u) => u.s === 2.3065 && u.rDeadline === 0.9095)).toBe(true);
+    expect(rep.units.slice(8, 16).every((u) => u.s === 2.3065 && u.rDeadline === 0.9468)).toBe(true);
+    expect(rep.units.slice(16).every((u) => !u.introduced && u.rDeadline === 0)).toBe(true);
+    expect(rep.readyCount).toBe(16);
+    expect(rep.goalReached).toBe(false); // 64% < 90%
   });
 
-  it('example 2: daily limit, lesson without tests, «1» on a ready unit', () => {
+  it('example 2: introduction takes a slot, same-day repeats, «1» outside a round', () => {
     const script: Script = (id, before) => (id === 'U0' && before === 2 ? 1 : 5);
     const { deck, log } = play(3, { unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 4 }, script);
     expect(log).toEqual([
       row('д0 у1', 'U0 U1', '—'),
-      row('д0 у2', '—', 'U0 5, U1 5'),
-      row('д1 у1', '—', 'U0 5, U1 5'),
-      row('д1 у2', 'U2', '—'),
-      row('д2 у1', '—', 'U2 5, U0 1'),
-      row('д2 у2', '—', 'U0 5, U2 5'),
+      row('д0 у2', 'U2', 'U0 5'),
+      row('д1 у1', '—', 'U1 5, U2 5'),
+      row('д1 у2', '—', 'U0 5, U1 5'),
+      row('д2 у1', '—', 'U2 5, U1 5'),
+      row('д2 у2', '—', 'U0 1, U2 5'),
       row('д3 у1', '—', 'U0 5, U2 5'),
-      row('д3 у2', '—', 'U1 5'),
+      row('д3 у2', '—', 'U0 5, U1 5'),
     ]);
     const rep = deckReport(deck);
-    expect(rep.units.map((u) => [u.itemId, u.d, u.s, u.rDeadline])).toEqual([
-      ['U0', 7.3678, 3.1165, 0.9587],
-      ['U1', 2.1043, 16.1273, 0.9909],
-      ['U2', 2.1043, 7.3192, 0.9808],
+    expect(rep.units.map((u) => [u.itemId, u.d, u.s, u.rDeadline, u.tests])).toEqual([
+      ['U0', 7.3678, 3.0523, 0.958, 5],
+      ['U1', 2.0974, 11.9983, 0.988, 4],
+      ['U2', 2.0974, 11.9947, 0.988, 4],
     ]);
     expect(rep.readyCount).toBe(3);
     expect(rep.goalReached).toBe(true);
-  });
-
-  it('example 2: U0 and U1 are ready on day 2 with R(д4) = 0.9492', () => {
-    const script: Script = () => 5;
-    let deck = createDeck(ids(3), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 4 });
-    for (const [day, lesson] of [[0, 1], [0, 2], [1, 1], [1, 2]] as const) {
-      deck = nextLesson(deck, { day, lesson });
-      for (const id of deck.lessonItems) deck = applyGrade(deck, id, script(id, 0));
-    }
-    expect(deadlineR(deck, unit(deck, 'U0'))).toBe(0.9492);
-    expect(deadlineR(deck, unit(deck, 'U1'))).toBe(0.9492);
   });
 
   describe('example 3: round variants', () => {
     // U0: 1, 1, 5, 5, then 5; U1: 5, 5, then 5.
     const script: Script = (id, before) => (id === 'U0' && before < 2 ? 1 : 5);
     const settings = { unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 2 };
-    const lessons = (firstOnDay1: string) => [
+    // Same lessons in every variant: after the rounds, same-day repeats keep both slots busy (decision 07.12 evening: 2).
+    const lessons = [
       row('д0 у1', 'U0 U1', '—'),
       row('д0 у2', '—', 'U0 1, U1 5'),
       row('д0 у3', '—', 'U0 1, U1 5'),
-      row('д0 у4', '—', 'U0 5'),
-      row('д0 у5', '—', 'U0 5'),
-      row('д1 у1', '—', firstOnDay1),
-      row('д1 у2', '—', '—'),
-      row('д1 у3', '—', '—'),
-      row('д1 у4', '—', '—'),
-      row('д1 у5', '—', '—'),
+      ...[4, 5].map((l) => row(`д0 у${l}`, '—', 'U0 5, U1 5')),
+      ...[1, 2, 3, 4, 5].map((l) => row(`д1 у${l}`, '—', 'U0 5, U1 5')),
     ];
     const finalOf = (deck: Deck) => deckReport(deck).units.map((u) => [u.itemId, u.d, u.s, u.rDeadline]);
 
     it('а', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'a' }, script);
-      expect(log).toEqual(lessons('U0 5, U1 5'));
+      expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 8.7655, 0.7792, 0.882],
-        ['U1', 2.1043, 7.3192, 0.9808],
+        ['U0', 8.7115, 0.9892, 0.8993],
+        ['U1', 2.0631, 7.327, 0.9808],
       ]);
       expect(deckReport(deck).units[0]?.ready).toBe(false);
     });
 
     it('б', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'b' }, script);
-      expect(log).toEqual(lessons('U0 5, U1 5'));
+      expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 6.4021, 1.8868, 0.9375],
-        ['U1', 2.1112, 7.3153, 0.9808],
+        ['U0', 6.3574, 1.9401, 0.9389],
+        ['U1', 2.0699, 7.3231, 0.9808],
       ]);
     });
 
     it('в', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'c' }, script);
-      expect(log).toEqual(lessons('U1 5, U0 5'));
+      expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 2.1112, 7.3153, 0.9808],
-        ['U1', 2.1112, 7.3153, 0.9808],
+        ['U0', 2.0836, 7.3153, 0.9808],
+        ['U1', 2.0699, 7.3231, 0.9808],
       ]);
     });
 
-    it('б, в: state after the round (day 0)', () => {
-      const day0 = (roundMode: DeckSettings['roundMode']) => {
+    it('б, в: state at the round exit (U1 — д0 у3, U0 — д0 у5)', () => {
+      const atExit = (roundMode: DeckSettings['roundMode']) => {
         let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, ...settings, roundMode });
+        const out: Record<string, [string, number | null, number | null]> = {};
         for (let lesson = 1; lesson <= 5; lesson++) {
           deck = nextLesson(deck, { day: 0, lesson });
-          for (const id of deck.lessonItems) deck = applyGrade(deck, id, script(id, unit(deck, id).tests));
+          for (const id of deck.lessonItems) {
+            const wasIn = unit(deck, id).inRound;
+            deck = applyGrade(deck, id, script(id, unit(deck, id).tests));
+            const u = unit(deck, id);
+            if (wasIn && !u.inRound) out[id] = [u.fsrs.state, u.fsrs.d, u.fsrs.s];
+          }
         }
-        return deck.units.map((u) => [u.fsrs.state, u.fsrs.d, u.fsrs.s]);
+        return [out.U0, out.U1];
       };
-      expect(day0('b')).toEqual([
+      expect(atExit('b')).toEqual([
         ['review', 6.4133, 0.212],
         ['review', 2.1181, 2.3065],
       ]);
-      expect(day0('c')).toEqual([
+      expect(atExit('c')).toEqual([
         ['review', 2.1181, 2.3065],
         ['review', 2.1181, 2.3065],
       ]);
@@ -209,30 +203,31 @@ describe('TZ-05 §13 control examples', () => {
 });
 
 describe('TZ-05 §7 lesson composition', () => {
-  it('first test of an introduced unit is the next lesson; never tested before introduction', () => {
-    let deck = createDeck(ids(4), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 3 });
+  it('new units come first and take slots; never tested in the lesson of their introduction', () => {
+    let deck = createDeck(ids(5), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 3, newPerDay: 3 });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
     expect(deck.introItems).toEqual(['U0', 'U1']);
     expect(deck.lessonItems).toEqual([]);
     expect(codeOf(() => applyGrade(deck, 'U0', 5))).toBe('NOT_IN_LESSON');
     deck = nextLesson(deck, { day: 0, lesson: 2 });
-    expect(deck.lessonItems).toEqual(['U0', 'U1']);
+    expect(deck.introItems).toEqual(['U2']); // daily limit 3
+    expect(deck.lessonItems).toEqual(['U0']);
+    expect(codeOf(() => applyGrade(deck, 'U2', 5))).toBe('NOT_IN_LESSON');
+    deck = nextLesson(applyGrade(deck, 'U0', 5), { day: 0, lesson: 3 });
+    expect(deck.introItems).toEqual([]);
+    expect(deck.lessonItems).toEqual(['U1', 'U2']); // never tested (R = 0) before U0
   });
 
-  it('an introduced unit goes before tested round units (R = 0, never tested)', () => {
-    // U0 fails twice and stays in the round; U1 exits; U2 is introduced into the free slot and must come first next lesson.
-    let deck = createDeck(ids(3), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 3 });
+  it('same-day repeats fill slots only after every other candidate', () => {
+    // 1 unit, 1 slot: after the round exit the unit is tested again the same day instead of an empty slot.
+    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 5, deadlineDays: 2 });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
-    deck = nextLesson(deck, { day: 0, lesson: 2 });
-    deck = applyGrade(applyGrade(deck, 'U0', 1), 'U1', 5);
-    deck = nextLesson(deck, { day: 0, lesson: 3 });
-    deck = applyGrade(applyGrade(deck, 'U0', 1), 'U1', 5);
-    deck = nextLesson(deck, { day: 0, lesson: 4 });
-    expect(deck.lessonItems).toEqual(['U0']);
-    expect(deck.introItems).toEqual(['U2']);
-    deck = applyGrade(deck, 'U0', 1);
-    deck = nextLesson(deck, { day: 0, lesson: 5 });
-    expect(deck.lessonItems).toEqual(['U2', 'U0']);
+    for (let lesson = 2; lesson <= 5; lesson++) {
+      deck = nextLesson(deck, { day: 0, lesson });
+      expect(deck.lessonItems).toEqual(['U0']);
+      deck = applyGrade(deck, 'U0', 5);
+    }
+    expect(unit(deck, 'U0').tests).toBe(4);
   });
 
   it('a unit appears at most once per lesson', () => {
@@ -351,7 +346,7 @@ describe('TZ-05 §6 buttons and rounds', () => {
 
 describe('TZ-05 §9 errors', () => {
   it('button, unit not in lesson, grading twice', () => {
-    let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2 });
+    let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2, newPerDay: 1 });
     expect(codeOf(() => applyGrade(deck, 'U0', 5))).toBe('NOT_IN_LESSON');
     deck = nextLesson(nextLesson(deck, { day: 0, lesson: 1 }), { day: 0, lesson: 2 });
     expect(deck.lessonItems).toEqual(['U0']);

@@ -33,8 +33,10 @@ const LABEL_GAP = 13;
 const THIN_LABEL_GAP = 20;
 /** Width of the unit column, px. */
 const AXIS_W = 72;
-/** Height of the header (round + day), px. */
-const HEAD_H = 56;
+/** Height of the header (day numbers, upright), px. */
+const HEAD_H = 40;
+/** Smallest distance between day labels, px: upright numbers need room for up to three digits. */
+const DAY_LABEL_GAP = 26;
 const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 /** Strong guide every GUIDE rows or days. */
 const GUIDE = 10;
@@ -210,7 +212,7 @@ export function RunMap({ result }: { result: RunResult }) {
     );
   }
 
-  const dayStep = labelStep(lpd * colPx);
+  const dayStep = labelStep(lpd * colPx, DAY_LABEL_GAP);
   const dayLabels = [];
   for (let d = 0; d < days; d++) {
     if (d !== 0 && d % dayStep !== 0) continue;

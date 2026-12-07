@@ -193,7 +193,7 @@ describe('§7 registry', () => {
   });
 
   it('version', () => {
-    expect(SIM_VERSION).toBe('0.4.0');
+    expect(SIM_VERSION).toBe('0.5.0');
   });
 
   it('every constant and group has an explanation (info dialog)', () => {
