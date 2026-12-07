@@ -7,6 +7,7 @@ import { Deviations } from '../components/Deviations.tsx';
 import { RunMap } from '../components/RunMap.tsx';
 import { downloadText, runJournalCsv, runJson } from '../lib/download.ts';
 import { parseNumber } from '../lib/format.ts';
+import { folderSupported, loadFolder, nextDownloadName, pickFolder, saveToFolder } from '../lib/runFolder.ts';
 import { startRun } from '../lib/runWorker.ts';
 import type { RunJob } from '../lib/runWorker.ts';
 import { useHeightVar } from '../lib/sticky.ts';
@@ -59,10 +60,34 @@ export function RunPage({ values, errors, seed, onSeed, result, onResult }: Prop
   const job = useRef<RunJob | null>(null);
   useEffect(() => () => job.current?.stop(), []);
 
+  // Folder for run JSON files (PC Chrome / Edge); remembered between visits.
+  const [folder, setFolder] = useState<FileSystemDirectoryHandle | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => {
+    if (folderSupported()) void loadFolder().then(setFolder);
+  }, []);
+  const saveRun = async (r: RunResult, change = false) => {
+    setSaved(null);
+    try {
+      let h = folder;
+      if (!h || change) {
+        h = await pickFolder();
+        setFolder(h);
+      }
+      const name = await saveToFolder(h, runJson(r));
+      setSaved(`Збережено: ${h.name}\\${name}`);
+    } catch (e) {
+      // Closing the folder picker is not an error worth showing.
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+      setSaved(`Не збережено: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const run = () => {
     onSeed(seedValue);
     setBusy(true);
     setFailure(null);
+    setSaved(null);
     job.current = startRun(
       values,
       seedValue,
@@ -81,6 +106,7 @@ export function RunPage({ values, errors, seed, onSeed, result, onResult }: Prop
   useHeightVar(barRef, '--bar-h');
 
   const name = result ? `run-seed-${result.params.seed}` : '';
+  const canFolder = folderSupported();
   return (
     <div>
       <div ref={barRef} className="toolbar sticky-bar">
@@ -94,7 +120,20 @@ export function RunPage({ values, errors, seed, onSeed, result, onResult }: Prop
         {result && (
           <>
             <button onClick={() => downloadText(`${name}.csv`, runJournalCsv(result), 'text/csv')}>Журнал CSV</button>
-            <button onClick={() => downloadText(`${name}.json`, runJson(result), 'application/json')}>Прогін JSON</button>
+            {canFolder && (
+              <>
+                <button onClick={() => void saveRun(result)} title="Записати прогін у теку з назвою дата_номер.json">
+                  Зберегти в теку{folder ? ` ${folder.name}` : ''}
+                </button>
+                {folder && (
+                  <button onClick={() => void saveRun(result, true)} title="Обрати іншу теку й записати туди">
+                    Інша тека
+                  </button>
+                )}
+              </>
+            )}
+            <button onClick={() => downloadText(nextDownloadName(), runJson(result), 'application/json')}>Прогін JSON</button>
+            {saved && <span className="muted">{saved}</span>}
           </>
         )}
       </div>
