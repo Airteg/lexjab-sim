@@ -1,6 +1,8 @@
 // Constants registry (spec 02 §7). The Constants page of the site is generated from it.
 // Labels and descriptions are UI text, therefore Ukrainian.
 // SM-2 constants (EF, fillers) and the TZ-01 run constants were removed on 04.12.2026: FSRS only.
+import { DECK_GOAL_OPTIONS, DEFAULT_DECK_SETTINGS, NEW_PER_DAY_MAX } from '@lexjab/core';
+import type { ButtonMap, DeckSettings, RoundMode } from '@lexjab/core';
 import { EXP2_PROFILES } from './learners.ts';
 import { R_PROFILES } from './memory.ts';
 import type { DaySchedule, SuccessSplit } from './memory.ts';
@@ -21,6 +23,13 @@ export interface ConstantValues {
   UNITS_PER_LESSON: number;
   LESSONS_PER_DAY: number;
   EXIT_STREAK: number;
+  DEADLINE_DAYS: number;
+  DECK_GOAL: number;
+  READY_R: number;
+  NEW_PER_DAY: number;
+  NEW_MIN_DAYS: number;
+  BUTTON_MAP: ButtonMap;
+  ROUND_MODE: RoundMode;
   DAY_START_HOUR: number;
   DAY_END_HOUR: number;
   LEARNER_METHOD: LearnerMethodId;
@@ -113,20 +122,42 @@ export const SPLIT_OPTIONS: readonly ChoiceOption[] = [
   { id: 'shares', label: 'частки' },
 ];
 
+/** TZ-05 §6.1. */
+export const BUTTON_MAP_OPTIONS: readonly ChoiceOption[] = [
+  { id: '1.1', label: '1.1: Again / Hard / Good' },
+  { id: '1.2', label: '1.2: Again / Good / Easy' },
+];
+
+/** TZ-05 §6.3. */
+export const ROUND_MODE_OPTIONS: readonly ChoiceOption[] = [
+  { id: 'a', label: 'а: кожне натискання' },
+  { id: 'b', label: 'б: підсумок раунду' },
+  { id: 'c', label: 'в: вихід = Good' },
+];
+
 export type ConstantDef =
   | (Base<ConstantKey> & { readonly kind: 'int'; readonly min?: number; readonly max?: number })
   | (Base<ConstantKey> & { readonly kind: 'prob' })
   | (Base<ConstantKey> & { readonly kind: 'number'; readonly min: number; readonly minExclusive?: boolean; readonly max?: number })
   | (Base<ConstantKey> & { readonly kind: 'choice'; readonly options: readonly ChoiceOption[] })
+  | (Base<ConstantKey> & { readonly kind: 'intChoice'; readonly options: readonly number[] })
   | (Base<ConstantKey> & { readonly kind: 'method'; readonly options: readonly MethodOption[] });
 
 const avg = EXP2_PROFILES.average;
+const deck = DEFAULT_DECK_SETTINGS;
 
 export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   DECK_SIZE: 20,
-  UNITS_PER_LESSON: 5,
-  LESSONS_PER_DAY: 5,
-  EXIT_STREAK: 2,
+  UNITS_PER_LESSON: deck.unitsPerLesson,
+  LESSONS_PER_DAY: deck.lessonsPerDay,
+  EXIT_STREAK: deck.exitStreak,
+  DEADLINE_DAYS: deck.deadlineDays,
+  DECK_GOAL: deck.deckGoal,
+  READY_R: deck.readyR,
+  NEW_PER_DAY: deck.newPerDay,
+  NEW_MIN_DAYS: deck.newMinDays,
+  BUTTON_MAP: deck.buttonMap,
+  ROUND_MODE: deck.roundMode,
   DAY_START_HOUR: 10,
   DAY_END_HOUR: 20,
   LEARNER_METHOD: 'exp2',
@@ -154,7 +185,14 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'DECK_SIZE', group: 'deck', kind: 'int', min: 1, label: 'Юнітів у колоді', description: 'Скільки юнітів у колоді (U0, U1, …).', spec: 'ТЗ-02 §1' },
   { key: 'UNITS_PER_LESSON', group: 'deck', kind: 'int', min: 1, label: 'Юнітів в уроці', description: 'Скільки тестових місць в одному уроці.', spec: 'Специфікація FSRS §5' },
   { key: 'LESSONS_PER_DAY', group: 'deck', kind: 'int', min: 1, label: 'Уроків на день', description: 'Скільки уроків учень проходить за день.', spec: 'Специфікація FSRS §5' },
-  { key: 'EXIT_STREAK', group: 'deck', kind: 'int', min: 1, label: '«5» поспіль для виходу з раунду', description: 'Новий юніт проходить раунд, доки не отримає стільки «5» поспіль.', spec: 'Специфікація FSRS §4' },
+  { key: 'EXIT_STREAK', group: 'deck', kind: 'int', min: 1, label: '«5» поспіль для виходу з раунду', description: 'Юніт у раунді тестується, доки не отримає стільки «5» поспіль.', spec: 'ТЗ-05 §6.2' },
+  { key: 'DEADLINE_DAYS', group: 'deck', kind: 'int', min: 1, label: 'Днів до дедлайну', description: 'Уроки — у дні 0 … дедлайн − 1; у день дедлайну уроків немає, на нього рахується R(дедлайн).', spec: 'ТЗ-05 §3' },
+  { key: 'DECK_GOAL', group: 'deck', kind: 'intChoice', options: DECK_GOAL_OPTIONS, label: 'Мета колоди, % готових', description: 'Мета досягнута, якщо на дедлайні готова така частка юнітів.', spec: 'ТЗ-05 §4' },
+  { key: 'READY_R', group: 'deck', kind: 'prob', label: 'Поріг готовності R(дедлайн)', description: 'Юніт готовий, якщо прогноз FSRS імовірності пригадати на дедлайні не менший.', spec: 'ТЗ-05 §4' },
+  { key: 'NEW_PER_DAY', group: 'deck', kind: 'int', min: 0, max: NEW_PER_DAY_MAX, label: 'Нових на день, не більше', description: 'Скільки нових юнітів можна ознайомити за день.', spec: 'ТЗ-05 §4' },
+  { key: 'NEW_MIN_DAYS', group: 'deck', kind: 'int', min: 0, label: 'N — днів до дедлайну для нових', description: 'Нові ознайомлюються, лише поки до дедлайну не менше N днів. 0 — правило вимкнене.', spec: 'ТЗ-05 §4' },
+  { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопки 1 / 3 / 5 → FSRS', description: 'Яку оцінку FSRS дає кожна кнопка.', spec: 'ТЗ-05 §6.1' },
+  { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
   { key: 'DAY_START_HOUR', group: 'deck', kind: 'int', min: 0, max: 23, label: 'Початок робочого дня, година', description: 'Робочий день ділиться на рівні частини — уроки.', spec: 'Специфікація FSRS §5' },
   { key: 'DAY_END_HOUR', group: 'deck', kind: 'int', min: 1, max: 24, label: 'Кінець робочого дня, година', description: 'Більше за початок.', spec: 'Специфікація FSRS §5' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
@@ -196,6 +234,8 @@ export function validateValues(v: ConstantValues): string[] {
       } else if (def.max !== undefined && value > def.max) errors.push(`${def.label}: не більше ${def.max}`);
     } else if (def.kind === 'choice') {
       if (!def.options.some((o) => o.id === value)) errors.push(`${def.label}: невідомий варіант`);
+    } else if (def.kind === 'intChoice') {
+      if (typeof value !== 'number' || !def.options.includes(value)) errors.push(`${def.label}: лише ${def.options.join(' / ')}`);
     } else if (!def.options.some((o) => o.id === value)) {
       errors.push(`${def.label}: невідомий метод`);
     }
@@ -241,4 +281,20 @@ export function learnerSpec(v: ConstantValues, method: LearnerMethodId = v.LEARN
 /** Working-day schedule from the constants (TZ-04 §3). */
 export function daySchedule(v: ConstantValues): DaySchedule {
   return { dayStartHour: v.DAY_START_HOUR, dayEndHour: v.DAY_END_HOUR, lessonsPerDay: v.LESSONS_PER_DAY };
+}
+
+/** Deck settings for the core engine (TZ-05 §4). */
+export function deckSettings(v: ConstantValues): DeckSettings {
+  return {
+    unitsPerLesson: v.UNITS_PER_LESSON,
+    lessonsPerDay: v.LESSONS_PER_DAY,
+    deadlineDays: v.DEADLINE_DAYS,
+    deckGoal: v.DECK_GOAL,
+    readyR: v.READY_R,
+    newPerDay: v.NEW_PER_DAY,
+    newMinDays: v.NEW_MIN_DAYS,
+    buttonMap: v.BUTTON_MAP,
+    roundMode: v.ROUND_MODE,
+    exitStreak: v.EXIT_STREAK,
+  };
 }

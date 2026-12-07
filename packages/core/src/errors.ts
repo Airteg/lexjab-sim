@@ -3,7 +3,11 @@ export type CoreErrorCode =
   | 'INVALID_MOMENT'
   | 'TIME_REVERSED'
   | 'INVALID_FSRS_PARAMS'
-  | 'FUZZ_WITHOUT_RNG';
+  | 'FUZZ_WITHOUT_RNG'
+  | 'INVALID_DECK'
+  | 'INVALID_BUTTON'
+  | 'NOT_IN_LESSON'
+  | 'ALREADY_GRADED';
 
 export class CoreError extends Error {
   readonly code: CoreErrorCode;

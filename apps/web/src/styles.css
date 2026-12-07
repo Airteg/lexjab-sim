@@ -111,5 +111,22 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
 .c3 { background: var(--g3); }
 .c5 { background: var(--g5); }
 
-/* Tabs «Прогін» / «Серія» until the FSRS deck engine (stage 4). */
+/* Tab «Серія» until stage 5; RunPage message on invalid constants. */
 .placeholder { border: 1px dashed var(--line); border-radius: 8px; padding: 0.5em 1.2em; max-inline-size: 70ch; }
+
+/* «Прогін» page (RunPage.tsx). Relative units: the map scales with the font, the wrapper scrolls sideways. */
+.run-summary p { margin: 0.3em 0; }
+.run-result { font-size: clamp(0.95rem, 0.85rem + 0.4vw, 1.1rem); }
+.ok { color: #2e7d32; }
+.bad { color: #c0392b; }
+@media (prefers-color-scheme: dark) { .ok { color: #7bd389; } .bad { color: #ff8a7a; } }
+.legend span { padding: 0 0.3em; border-radius: 0.2em; }
+.intro { background: var(--line); }
+.run-map-wrap { overflow: auto; max-block-size: 78vh; border: 1px solid var(--line); border-radius: 0.4em; }
+table.run-map { border-collapse: collapse; font-size: clamp(0.62rem, 0.55rem + 0.25vw, 0.78rem); font-variant-numeric: tabular-nums; }
+table.run-map th, table.run-map td { padding: 0; text-align: center; min-inline-size: 1.6em; block-size: 1.6em; border-bottom: 1px solid var(--line); }
+table.run-map td.first, table.run-map th.day { border-inline-start: 1px solid var(--muted); }
+table.run-map thead th { position: sticky; top: 0; background: var(--bg); z-index: 2; font-weight: 500; color: var(--muted); }
+table.run-map th.unit { position: sticky; inset-inline-start: 0; background: var(--bg); z-index: 1; padding-inline: 0.4em; text-align: start; font-weight: 500; }
+table.run-map thead th.unit { z-index: 3; }
+table.run-map .r { padding-inline: 0.5em; border-inline-start: 1px solid var(--muted); white-space: nowrap; }

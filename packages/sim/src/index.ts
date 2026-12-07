@@ -38,12 +38,15 @@ export {
 } from './memory.ts';
 export type { DaySchedule, MemoryState, MemoryUnit, RLearnerParams, SuccessSplit } from './memory.ts';
 export {
+  BUTTON_MAP_OPTIONS,
   DEFAULT_VALUES,
   GROUP_LABELS,
   LEARNER_METHODS,
   REGISTRY,
+  ROUND_MODE_OPTIONS,
   SPLIT_OPTIONS,
   daySchedule,
+  deckSettings,
   isRelevant,
   learnerSpec,
   validateValues,
@@ -54,3 +57,5 @@ export type { Rand } from './rng.ts';
 export { SIM_VERSION } from './version.ts';
 export { ADDING_RULE, CONSTANT_DETAILS, GROUP_INFO } from './explain.ts';
 export type { GroupInfo } from './explain.ts';
+export { ROUND_LABEL, RunError, runDeck } from './run.ts';
+export type { JournalEvent, RunParams, RunResult, TrueReadiness } from './run.ts';

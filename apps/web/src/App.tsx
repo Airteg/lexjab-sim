@@ -6,6 +6,7 @@ import { loadValues, saveValues } from './lib/storage.ts';
 import { SITE_VERSION, buildStamp } from './version.ts';
 import { ConstantsPage } from './pages/ConstantsPage.tsx';
 import { Placeholder } from './pages/Placeholder.tsx';
+import { RunPage } from './pages/RunPage.tsx';
 
 type Tab = 'constants' | 'run' | 'series';
 const TABS: { id: Tab; label: string }[] = [
@@ -53,7 +54,7 @@ export function App() {
       </nav>
       <main>
         {tab === 'constants' && <ConstantsPage values={values} errors={errors} onChange={setValues} />}
-        {tab === 'run' && <Placeholder what="Прогін" />}
+        {tab === 'run' && <RunPage values={values} errors={errors} />}
         {tab === 'series' && <Placeholder what="Серія" />}
       </main>
     </div>

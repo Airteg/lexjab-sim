@@ -9,6 +9,8 @@ import { createPortal } from 'react-dom';
 const DOC_FILES: Record<string, string> = {
   'ТЗ-02': 'tz-02-sim.md',
   'ТЗ-03': 'tz-03-core-fsrs.md',
+  'ТЗ-04': 'tz-04-sim-memory.md',
+  'ТЗ-05': 'tz-05-core-deck.md',
 };
 const DOC_BASE = 'https://github.com/Airteg/lexjab-sim/blob/main/doc/';
 
