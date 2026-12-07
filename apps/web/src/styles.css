@@ -161,9 +161,9 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
   inline-size: calc(var(--cols) * var(--col-w)); block-size: var(--head-h);
   background: var(--bg); border-block-end: 1px solid var(--guide-c); color: var(--muted); overflow: hidden;
 }
-/* Day number, written bottom to top (rotated 90° counter-clockwise), at the first lesson of the day. */
-.map-day { position: absolute; inset-block-end: 0.3em; inset-inline-start: calc(var(--c) * var(--col-w)); inline-size: max(var(--day-w), 1.2em); display: flex; justify-content: center; }
-.map-day span { writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1; white-space: nowrap; }
+/* Day number, upright, centred over the lessons of the day. */
+.map-day { position: absolute; inset-block-end: 0.3em; inset-inline-start: calc(var(--c) * var(--col-w)); inline-size: var(--day-w); display: flex; justify-content: center; }
+.map-day span { line-height: 1; white-space: nowrap; }
 .map-units {
   position: sticky; inset-inline-start: 0; z-index: 2;
   inline-size: var(--axis-w); block-size: calc(var(--rows) * var(--row-h));

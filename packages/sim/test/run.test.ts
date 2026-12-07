@@ -7,26 +7,26 @@ import type { ConstantValues } from '../src/index.ts';
 const v = (over: Partial<ConstantValues>): ConstantValues => ({ ...DEFAULT_VALUES, ...over });
 
 describe('TZ-05 §11 run', () => {
-  it('ideal learner reproduces control example 1 of TZ-05 §13', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 5, UNITS_PER_LESSON: 3, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 2, NEW_PER_DAY: 2 }));
-    const lessons = r.journal.map((e) => `${e.type === 'intro' ? 'о' : 'т'} д${e.day} у${e.lesson} ${e.itemId}${e.button ?? ''}`);
-    expect(lessons).toEqual([
-      'о д0 у1 U0',
-      'о д0 у1 U1',
-      'т д0 у2 U05',
-      'т д0 у2 U15',
-      'т д0 у3 U05',
-      'т д0 у3 U15',
-      'о д1 у1 U2',
-      'о д1 у1 U3',
-      'т д1 у1 U05',
-      'т д1 у1 U15',
-      'т д1 у2 U25',
-      'т д1 у2 U35',
-      'т д1 у3 U25',
-      'т д1 у3 U35',
+  it('ideal learner reproduces control example 1 of TZ-05 §13 (the run of 07.12)', () => {
+    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
+    const byLesson = new Map<string, string[]>();
+    for (const e of r.journal) {
+      const k = `д${e.day} у${e.lesson}`;
+      byLesson.set(k, [...(byLesson.get(k) ?? []), `${e.type === 'intro' ? 'о' : ''}${e.itemId}`]);
+    }
+    expect([...byLesson].map(([k, x]) => `${k}: ${x.join(' ')}`)).toEqual([
+      'д0 у1: оU0 оU1 оU2 оU3 оU4',
+      'д0 у2: оU5 оU6 оU7 U0 U1',
+      'д0 у3: U2 U3 U4 U5 U6',
+      'д0 у4: U7 U0 U1 U2 U3',
+      'д0 у5: U4 U5 U6 U7 U0',
+      'д1 у1: оU8 оU9 оU10 оU11 оU12',
+      'д1 у2: оU13 оU14 оU15 U8 U9',
+      'д1 у3: U10 U11 U12 U13 U14',
+      'д1 у4: U15 U8 U9 U10 U11',
+      'д1 у5: U12 U13 U14 U15 U1',
     ]);
-    expect(r.report.readyCount).toBe(4);
+    expect(r.report.readyCount).toBe(16);
     expect(r.trueReadiness).toBeNull();
   });
 
@@ -55,7 +55,7 @@ describe('TZ-05 §11 run', () => {
     }
   });
 
-  it('every lesson has at most UNITS_PER_LESSON tests and no repeated unit', () => {
+  it('introductions and tests together fill at most UNITS_PER_LESSON slots; no repeated unit', () => {
     const r = runDeck(v({ LEARNER_METHOD: 'dice', DECK_SIZE: 40, UNITS_PER_LESSON: 5, LESSONS_PER_DAY: 5 }), 3);
     const byLesson = new Map<string, string[]>();
     for (const e of r.journal) {
@@ -64,7 +64,7 @@ describe('TZ-05 §11 run', () => {
     }
     for (const [k, items] of byLesson) {
       expect(new Set(items).size, k).toBe(items.length);
-      expect(r.journal.filter((e) => `${e.day}/${e.lesson}` === k && e.type === 'test').length).toBeLessThanOrEqual(5);
+      expect(items.length, k).toBeLessThanOrEqual(5);
     }
   });
 

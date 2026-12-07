@@ -1,4 +1,4 @@
-// Deadline deck engine (spec: doc/tz-05-core-deck.md).
+// Deadline deck engine (spec: doc/tz-05-core-deck.md; lesson composition as changed on 07.12 evening, version 0.5.0).
 // Pure: no Date, no Math.random. Moments come from the caller; FSRS fuzz must stay off (TZ-05 §1).
 import { CoreError } from './errors.ts';
 import { DEFAULT_FSRS_PARAMS, createFsrsUnit, fsrsRetrievability, fsrsReview } from './fsrs.ts';
@@ -156,17 +156,11 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
   const order = (a: DeckUnit, b: DeckUnit) => compareQueue(a, b, r, pos);
   const testedToday = (u: DeckUnit) => u.lastTest !== null && u.lastTest.day === now.day;
   const ready = (u: DeckUnit) => (r.get(u.itemId) as number) >= st.readyR;
-  const m = st.unitsPerLesson;
+  const outOfRound = (u: DeckUnit) => !u.inRound && u.introduced !== null;
+  let free = st.unitsPerLesson;
 
-  // Steps 1–3: round units (introduced before this lesson), then review units that are not ready and not tested today.
-  const step1 = deck.units.filter((u) => u.inRound && u.introduced !== null).sort(order);
-  const step2 = deck.units
-    .filter((u) => !u.inRound && u.introduced !== null && !ready(u) && !testedToday(u))
-    .sort(order);
-  const taken = [...step1, ...step2].slice(0, m);
-  const free = m - taken.length;
-
-  // Step 4: new units go to the introduction block; they take no test slots (decision 7А).
+  // Step 1: new units from the first lesson of the day until the daily limit; an introduction takes a slot
+  // (decisions 07.12 evening: 3, 4А). None in the last lesson before the deadline (decision 9) or when fewer than N days are left.
   const lastLesson = now.day === st.deadlineDays - 1 && now.lesson === st.lessonsPerDay;
   const daysLeft = st.deadlineDays - now.day;
   let intro: DeckUnit[] = [];
@@ -174,12 +168,21 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
     const k = Math.min(free, st.newPerDay - introducedToday);
     if (k > 0) intro = deck.units.filter((u) => u.introduced === null).slice(0, k);
   }
+  free -= intro.length;
 
-  // Step 5: ready units not tested today fill the free slots. Step 6: otherwise the lesson is shorter.
-  const step5 = deck.units
-    .filter((u) => !u.inRound && u.introduced !== null && ready(u) && !testedToday(u))
-    .sort(order)
-    .slice(0, free);
+  // Step 2: round units introduced before this lesson. Step 3: review units, not ready, not tested today.
+  const round = deck.units.filter((u) => u.inRound && u.introduced !== null).sort(order);
+  const review = deck.units.filter((u) => outOfRound(u) && !ready(u) && !testedToday(u)).sort(order);
+  const taken = [...round, ...review].slice(0, free);
+  free -= taken.length;
+
+  // Step 4: ready units not tested today.
+  const readyFill = deck.units.filter((u) => outOfRound(u) && ready(u) && !testedToday(u)).sort(order).slice(0, free);
+  free -= readyFill.length;
+
+  // Step 5: units already tested today fill what is left, so slots do not stay empty (decision 07.12 evening: 2).
+  // Step 6: otherwise the lesson is shorter.
+  const repeats = deck.units.filter((u) => outOfRound(u) && testedToday(u)).sort(order).slice(0, free);
 
   const introIds = new Set(intro.map((u) => u.itemId));
   const at: Moment = { day: now.day, lesson: now.lesson };
@@ -188,7 +191,7 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
     units: deck.units.map((u) => (introIds.has(u.itemId) ? { ...u, introduced: at, inRound: true, streak5: 0, roundFails: 0 } : u)),
     now: at,
     introItems: intro.map((u) => u.itemId),
-    lessonItems: [...taken, ...step5].map((u) => u.itemId),
+    lessonItems: [...taken, ...readyFill, ...repeats].map((u) => u.itemId),
     graded: [],
     introducedToday: introducedToday + intro.length,
     lastApplied: null,
