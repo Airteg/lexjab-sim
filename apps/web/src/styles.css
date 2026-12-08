@@ -147,6 +147,8 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
   scrollbar-width: auto; scrollbar-color: var(--muted) transparent;
   cursor: grab;
 }
+/* Dark theme (Vitaliy's main one): odd-day band a bit stronger, 5% is hard to see on a dark background. */
+@media (prefers-color-scheme: dark) { .map-view { --odd-day: color-mix(in srgb, var(--fg) 7%, transparent); } }
 .map-view.dragging { cursor: grabbing; user-select: none; }
 .map-view::-webkit-scrollbar { inline-size: 12px; block-size: 12px; }
 .map-view::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 6px; border: 3px solid var(--bg); }
