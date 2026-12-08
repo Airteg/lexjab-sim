@@ -5,8 +5,11 @@ import { DEFAULT_FSRS_PARAMS, createFsrsUnit, fsrsRetrievability, fsrsReview } f
 import type { FsrsParams, FsrsRating, FsrsUnit, Moment } from './fsrs.ts';
 import type { Grade } from './types.ts';
 
-/** Button → FSRS mapping variants (TZ-05 §6.1). */
-export type ButtonMap = '1.1' | '1.2';
+/**
+ * Button → FSRS mapping (TZ-05 §6.1, decision 08.12): «1» = Again, «5» = Easy; «3» = Hard (norm) or Good.
+ * The «3» = Good variant is a temporary switch for one experiment and will be removed.
+ */
+export type ButtonMap = 'hard' | 'good';
 
 /** Round processing variants а / б / в (TZ-05 §6.3); ids are latin a / b / c. */
 export type RoundMode = 'a' | 'b' | 'c';
@@ -18,8 +21,8 @@ export const DECK_GOAL_OPTIONS: readonly number[] = Object.freeze([100, 90, 85, 
 export const NEW_PER_DAY_MAX = 8;
 
 export const BUTTON_MAPS: Readonly<Record<ButtonMap, Readonly<Record<Grade, FsrsRating>>>> = Object.freeze({
-  '1.1': Object.freeze({ 1: 1, 3: 2, 5: 3 }),
-  '1.2': Object.freeze({ 1: 1, 3: 3, 5: 4 }),
+  hard: Object.freeze({ 1: 1, 3: 2, 5: 4 }),
+  good: Object.freeze({ 1: 1, 3: 3, 5: 4 }),
 });
 
 /** Settings of a deck: learner settings plus algorithm constants of TZ-05 §4. */
@@ -50,7 +53,7 @@ export const DEFAULT_DECK_SETTINGS: DeckSettings = Object.freeze({
   readyR: 0.9,
   newPerDay: 8,
   newMinDays: 0,
-  buttonMap: '1.1',
+  buttonMap: 'hard',
   roundMode: 'a',
   exitStreak: 2,
 });

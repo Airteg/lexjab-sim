@@ -30,23 +30,26 @@ describe('TZ-05 §11 run', () => {
     expect(r.trueReadiness).toBeNull();
   });
 
-  it('stop at the goal (decision 08.12): the run 2026-12-08_01 reaches 100% on day 50, lesson 1', () => {
+  it('stop at the goal (decision 08.12): the setup of run 2026-12-08_01 with «5» = Easy reaches 100% on day 6, lesson 7', () => {
     const values = v({
       LEARNER_METHOD: 'exp2', C1: 0.6, D1: 0.7, E1: 0.85,
       DECK_SIZE: 25, UNITS_PER_LESSON: 10, LESSONS_PER_DAY: 10, DEADLINE_DAYS: 100, DECK_GOAL: 100,
     });
     const stop = runDeck(values, 1);
-    expect(stop.goalReached).toEqual({ day: 50, lesson: 1, tests: 4965 });
+    expect(stop.goalReached).toEqual({ day: 6, lesson: 7, tests: 625 });
     expect(stop.stoppedAtGoal).toBe(true);
     const last = stop.journal[stop.journal.length - 1];
-    expect([last?.day, last?.lesson]).toEqual([50, 1]);
+    expect([last?.day, last?.lesson]).toEqual([6, 7]);
     expect(stop.report.readyCount).toBe(25);
 
     const go = runDeck({ ...values, STOP_AT_GOAL: 'no' }, 1);
-    expect(go.goalReached).toEqual({ day: 50, lesson: 1, tests: 4965 });
+    expect(go.goalReached).toEqual({ day: 6, lesson: 7, tests: 625 });
     expect(go.stoppedAtGoal).toBe(false);
     expect(go.journal.filter((e) => e.type === 'test')).toHaveLength(9955);
     expect(go.journal.slice(0, stop.journal.length)).toEqual(stop.journal);
+
+    // Temporary «3» = Good switch (decision 08.12): goal on day 5, lesson 9.
+    expect(runDeck({ ...values, BUTTON_MAP: 'good' }, 1).goalReached).toEqual({ day: 5, lesson: 9, tests: 545 });
   });
 
   it('goal not reached: the run goes to the deadline', () => {
@@ -59,7 +62,7 @@ describe('TZ-05 §11 run', () => {
   it('journal rows carry rules version, FSRS rating, D and S', () => {
     const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 2, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 1 }));
     const first = r.journal.find((e) => e.type === 'test');
-    expect(first).toEqual({ itemId: 'U0', type: 'test', button: 5, day: 0, lesson: 2, rules: `${ALGORITHM_VERSION}/1.1/а`, rating: 3, d: 2.1181, s: 2.3065 });
+    expect(first).toEqual({ itemId: 'U0', type: 'test', button: 5, day: 0, lesson: 2, rules: `${ALGORITHM_VERSION}/hard/а`, rating: 4, d: 1, s: 8.2956 });
     const intro = r.journal[0];
     expect(intro).toMatchObject({ type: 'intro', button: null, rating: null, d: null, s: null });
   });

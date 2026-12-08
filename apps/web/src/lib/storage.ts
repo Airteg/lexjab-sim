@@ -1,4 +1,4 @@
-import { DEFAULT_VALUES } from '@lexjab/sim';
+import { DEFAULT_VALUES, REGISTRY } from '@lexjab/sim';
 import type { ConstantValues } from '@lexjab/sim';
 
 const KEY = 'lexjab-sim/values/v1';
@@ -10,7 +10,14 @@ export function loadValues(): ConstantValues {
     if (raw) {
       // Keep only known keys: values saved by older versions may hold removed constants (SM-2, 04.12).
       const saved = JSON.parse(raw) as Record<string, unknown>;
-      const known = Object.fromEntries(Object.entries(saved).filter(([k]) => k in DEFAULT_VALUES));
+      // Choice values removed from the options (e.g. «5» = Good, 08.12) fall back to the norm.
+      const stale = (k: string, v: unknown) => {
+        const def = REGISTRY.find((d) => d.key === k);
+        if (def?.kind === 'choice') return !def.options.some((o) => o.id === v);
+        if (def?.kind === 'intChoice') return !def.options.includes(v as number);
+        return false;
+      };
+      const known = Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in DEFAULT_VALUES && !stale(k, v)));
       return { ...DEFAULT_VALUES, ...(known as Partial<ConstantValues>) };
     }
   } catch {
