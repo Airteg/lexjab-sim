@@ -43,20 +43,8 @@ const GUIDE = 10;
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
-/** Mark colours: "pure" — bright red / green and a blue filler; "soft" — the previous muted set. */
-type Palette = 'pure' | 'soft';
-
 /** R(deadline) as "0,947". */
 const rText = (r: number) => r.toFixed(3).replace('.', ',');
-const PALETTE_KEY = 'lexjab-sim/map-palette';
-
-function loadPalette(): Palette {
-  try {
-    return localStorage.getItem(PALETTE_KEY) === 'soft' ? 'soft' : 'pure';
-  } catch {
-    return 'pure';
-  }
-}
 
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 const clampRow = (h: number) => Math.min(ROW_MAX, Math.max(ROW_MIN, Math.round(h)));
@@ -73,16 +61,6 @@ export function RunMap({ result }: { result: RunResult }) {
 
   const [zoom, setZoom] = useState(1);
   const [rowPx, setRowPx] = useState(BASE_ROW);
-  const [palette, setPalette] = useState<Palette>(loadPalette);
-  const togglePalette = () => {
-    const next: Palette = palette === 'pure' ? 'soft' : 'pure';
-    setPalette(next);
-    try {
-      localStorage.setItem(PALETTE_KEY, next);
-    } catch {
-      // storage unavailable: the choice lasts until reload
-    }
-  };
   const view = useRef<HTMLDivElement>(null);
   // Content point (in cells) that must stay under the same screen point after a zoom change.
   const anchor = useRef<{ cx: number; cy: number; ax: number; ay: number } | null>(null);
@@ -253,7 +231,7 @@ export function RunMap({ result }: { result: RunResult }) {
   };
 
   return (
-    <div ref={section} className={`map-section palette-${palette}`}>
+    <div ref={section} className="map-section">
       <MapLegend />
       <div className="map-tools">
         <span className="map-axis-name">Ширина</span>
@@ -281,9 +259,6 @@ export function RunMap({ result }: { result: RunResult }) {
           100%
         </button>
         <button onClick={fit}>Вмістити</button>
-        <label className="map-palette">
-          <input type="checkbox" checked={palette === 'pure'} onChange={togglePalette} /> Чисті кольори
-        </label>
         <span className="muted">
           Тягни мишею, щоб рухати карту. Підписи: юніти — {unitStep === 1 ? 'усі, з R(дедлайн)' : `кожен ${unitStep}-й`}, дні —{' '}
           {dayStep === 1 ? 'усі' : `кожен ${dayStep}-й`}.
