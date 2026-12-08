@@ -30,6 +30,7 @@ export interface ConstantValues {
   NEW_MIN_DAYS: number;
   BUTTON_MAP: ButtonMap;
   ROUND_MODE: RoundMode;
+  STOP_AT_GOAL: StopAtGoal;
   LEARNER_METHOD: LearnerMethodId;
   DICE_P1: number;
   DICE_P3: number;
@@ -120,6 +121,14 @@ export const SPLIT_OPTIONS: readonly ChoiceOption[] = [
   { id: 'shares', label: 'частки' },
 ];
 
+/** Whether a run stops when the deck goal is reached (TZ-05 §11, decision 08.12). */
+export type StopAtGoal = 'yes' | 'no';
+
+export const STOP_AT_GOAL_OPTIONS: readonly ChoiceOption[] = [
+  { id: 'yes', label: 'так' },
+  { id: 'no', label: 'ні' },
+];
+
 /** TZ-05 §6.1. */
 export const BUTTON_MAP_OPTIONS: readonly ChoiceOption[] = [
   { id: '1.1', label: '1.1: Again / Hard / Good' },
@@ -156,6 +165,7 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   NEW_MIN_DAYS: deck.newMinDays,
   BUTTON_MAP: deck.buttonMap,
   ROUND_MODE: deck.roundMode,
+  STOP_AT_GOAL: 'yes',
   LEARNER_METHOD: 'exp2',
   DICE_P1: 0.2,
   DICE_P3: 0.4,
@@ -189,6 +199,7 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'NEW_MIN_DAYS', group: 'deck', kind: 'int', min: 0, label: 'N — днів до дедлайну для нових', description: 'Нові ознайомлюються, лише поки до дедлайну не менше N днів. 0 — правило вимкнене.', spec: 'ТЗ-05 §4' },
   { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопки 1 / 3 / 5 → FSRS', description: 'Яку оцінку FSRS дає кожна кнопка.', spec: 'ТЗ-05 §6.1' },
   { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
+  { key: 'STOP_AT_GOAL', group: 'deck', kind: 'choice', options: STOP_AT_GOAL_OPTIONS, label: 'Зупиняти, коли мета досягнута', description: 'Учень погоджується зупинити колоду, щойно мета досягнута.', spec: 'ТЗ-05 §11' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
   { key: 'DICE_P1', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P1 — шанс «1»', description: 'На кожному тесті.', spec: 'ТЗ-02 §3.2' },
   { key: 'DICE_P3', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P3 — шанс «3»', description: 'На кожному тесті. Шанс «5» — решта: 1 − P1 − P3.', spec: 'ТЗ-02 §3.2' },

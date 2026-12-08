@@ -44,6 +44,7 @@ export {
   LEARNER_METHODS,
   REGISTRY,
   ROUND_MODE_OPTIONS,
+  STOP_AT_GOAL_OPTIONS,
   SPLIT_OPTIONS,
   daySchedule,
   deckSettings,
@@ -51,11 +52,11 @@ export {
   learnerSpec,
   validateValues,
 } from './registry.ts';
-export type { ChoiceOption, ConstantDef, ConstantGroup, ConstantKey, ConstantValues, MethodOption } from './registry.ts';
+export type { ChoiceOption, ConstantDef, ConstantGroup, ConstantKey, ConstantValues, MethodOption, StopAtGoal } from './registry.ts';
 export { mulberry32 } from './rng.ts';
 export type { Rand } from './rng.ts';
 export { SIM_VERSION } from './version.ts';
 export { ADDING_RULE, CONSTANT_DETAILS, GROUP_INFO } from './explain.ts';
 export type { GroupInfo } from './explain.ts';
 export { ROUND_LABEL, RunError, runDeck } from './run.ts';
-export type { JournalEvent, RunParams, RunResult, TrueReadiness } from './run.ts';
+export type { GoalReached, JournalEvent, RunParams, RunResult, TrueReadiness } from './run.ts';

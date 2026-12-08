@@ -56,7 +56,8 @@ const pct = (z: number) => `${Math.round(z * 100)}%`;
 export function RunMap({ result }: { result: RunResult }) {
   const rows = result.report.units.length;
   const lpd = result.params.values.LESSONS_PER_DAY;
-  const days = result.params.values.DEADLINE_DAYS;
+  // A run stopped at the goal ends on that day (decision 08.12); the map shows days up to it.
+  const days = result.stoppedAtGoal && result.goalReached ? result.goalReached.day + 1 : result.params.values.DEADLINE_DAYS;
   const cols = days * lpd;
 
   const [zoom, setZoom] = useState(1);

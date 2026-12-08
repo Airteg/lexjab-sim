@@ -41,6 +41,16 @@ function Summary({ result }: { result: RunResult }) {
         Готових на дедлайні: <b>{report.readyCount}</b> з {n} ({pct.format(report.readyShare * 100)}%) · мета {v.DECK_GOAL}%:{' '}
         <b className={report.goalReached ? 'ok' : 'bad'}>{report.goalReached ? 'досягнута' : 'не досягнута'}</b>
       </p>
+      <p className="run-result">
+        {result.goalReached ? (
+          <>
+            Мета досягнута: день <b>{result.goalReached.day}</b>, урок <b>{result.goalReached.lesson}</b>, тестів до мети <b>{result.goalReached.tests}</b>
+            {result.stoppedAtGoal ? ' · прогін зупинено' : ` · учень продовжив до дедлайну, усього тестів ${tests}`}
+          </>
+        ) : (
+          <>Мета не досягнута до дедлайну</>
+        )}
+      </p>
       {t && (
         <p className="run-result">
           Справді готових (пам'ять R-учня): <b>{t.readyCount}</b> з {n} · планувальник вважає готовими, а пам'ять — ні: <b>{t.plannerOnly}</b> ·
