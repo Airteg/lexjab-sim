@@ -158,7 +158,8 @@ describe('TZ-04 §7 constants and chances', () => {
       share5: 0.6,
     });
     expect(DEFAULT_VALUES.LEARNER_METHOD).toBe('exp2');
-    expect([DEFAULT_VALUES.DAY_START_HOUR, DEFAULT_VALUES.DAY_END_HOUR]).toEqual([10, 20]);
+    expect(daySchedule(DEFAULT_VALUES)).toEqual({ dayStartHour: 10, dayEndHour: 20, lessonsPerDay: 5 });
+    expect(REGISTRY.map((d) => d.key)).not.toContain('DAY_START_HOUR');
   });
   it('R5 is shown only for the threshold rule, share of «5» only for shares', () => {
     const shown = (v: typeof DEFAULT_VALUES) => REGISTRY.filter((d) => isRelevant(d, v)).map((d) => d.key);
@@ -172,7 +173,6 @@ describe('TZ-04 §7 constants and chances', () => {
   it('validation', () => {
     expect(validateValues({ ...DEFAULT_VALUES, MEM_S_MULT: 0 })).toHaveLength(1);
     expect(validateValues({ ...DEFAULT_VALUES, MEM_UNIT_SPREAD: 0.95 })).toHaveLength(1);
-    expect(validateValues({ ...DEFAULT_VALUES, DAY_START_HOUR: 20, DAY_END_HOUR: 10 })).toHaveLength(1);
   });
   it('chance table: first test, then R after a first «5»', () => {
     const t = chanceTable(learnerSpec({ ...DEFAULT_VALUES, LEARNER_METHOD: 'rLearner' }));

@@ -4,7 +4,7 @@
 import { DECK_GOAL_OPTIONS, DEFAULT_DECK_SETTINGS, NEW_PER_DAY_MAX } from '@lexjab/core';
 import type { ButtonMap, DeckSettings, RoundMode } from '@lexjab/core';
 import { EXP2_PROFILES } from './learners.ts';
-import { R_PROFILES } from './memory.ts';
+import { R_PROFILES, WORK_DAY } from './memory.ts';
 import type { DaySchedule, SuccessSplit } from './memory.ts';
 import type { LearnerMethodId, LearnerSpec } from './learners.ts';
 
@@ -30,8 +30,6 @@ export interface ConstantValues {
   NEW_MIN_DAYS: number;
   BUTTON_MAP: ButtonMap;
   ROUND_MODE: RoundMode;
-  DAY_START_HOUR: number;
-  DAY_END_HOUR: number;
   LEARNER_METHOD: LearnerMethodId;
   DICE_P1: number;
   DICE_P3: number;
@@ -158,8 +156,6 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   NEW_MIN_DAYS: deck.newMinDays,
   BUTTON_MAP: deck.buttonMap,
   ROUND_MODE: deck.roundMode,
-  DAY_START_HOUR: 10,
-  DAY_END_HOUR: 20,
   LEARNER_METHOD: 'exp2',
   DICE_P1: 0.2,
   DICE_P3: 0.4,
@@ -193,8 +189,6 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'NEW_MIN_DAYS', group: 'deck', kind: 'int', min: 0, label: 'N — днів до дедлайну для нових', description: 'Нові ознайомлюються, лише поки до дедлайну не менше N днів. 0 — правило вимкнене.', spec: 'ТЗ-05 §4' },
   { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопки 1 / 3 / 5 → FSRS', description: 'Яку оцінку FSRS дає кожна кнопка.', spec: 'ТЗ-05 §6.1' },
   { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
-  { key: 'DAY_START_HOUR', group: 'deck', kind: 'int', min: 0, max: 23, label: 'Початок робочого дня, година', description: 'Робочий день ділиться на рівні частини — уроки.', spec: 'Специфікація FSRS §5' },
-  { key: 'DAY_END_HOUR', group: 'deck', kind: 'int', min: 1, max: 24, label: 'Кінець робочого дня, година', description: 'Більше за початок.', spec: 'Специфікація FSRS §5' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
   { key: 'DICE_P1', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P1 — шанс «1»', description: 'На кожному тесті.', spec: 'ТЗ-02 §3.2' },
   { key: 'DICE_P3', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P3 — шанс «3»', description: 'На кожному тесті. Шанс «5» — решта: 1 − P1 − P3.', spec: 'ТЗ-02 §3.2' },
@@ -243,7 +237,6 @@ export function validateValues(v: ConstantValues): string[] {
   // Small tolerance: 0.3 + 0.7 must pass despite floating point.
   if (v.DICE_P1 + v.DICE_P3 > 1 + 1e-9) errors.push('Кубик: P1 + P3 не більше 1');
   if (v.MIX_EASY + v.MIX_MEDIUM > 1 + 1e-9) errors.push('Змішана колода: Л + С не більше 1');
-  if (v.DAY_END_HOUR <= v.DAY_START_HOUR) errors.push('Кінець робочого дня: пізніше за початок');
   return errors;
 }
 
@@ -278,9 +271,9 @@ export function learnerSpec(v: ConstantValues, method: LearnerMethodId = v.LEARN
   }
 }
 
-/** Working-day schedule from the constants (TZ-04 §3). */
+/** Working-day schedule (TZ-04 §3): fixed working day, lessons per day from the constants. */
 export function daySchedule(v: ConstantValues): DaySchedule {
-  return { dayStartHour: v.DAY_START_HOUR, dayEndHour: v.DAY_END_HOUR, lessonsPerDay: v.LESSONS_PER_DAY };
+  return { dayStartHour: WORK_DAY.startHour, dayEndHour: WORK_DAY.endHour, lessonsPerDay: v.LESSONS_PER_DAY };
 }
 
 /** Deck settings for the core engine (TZ-05 §4). */

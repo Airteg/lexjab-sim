@@ -29,6 +29,12 @@ export interface DaySchedule {
   readonly lessonsPerDay: number;
 }
 
+/**
+ * Working day of the learner (FSRS spec §5 [вирішено]: 10:00–20:00; TZ-04 §3).
+ * Fixed: not a site constant since 08.12.2026 (Vitaliy: the stand does not test it).
+ */
+export const WORK_DAY = { startHour: 10, endHour: 20 } as const;
+
 /** Learner profiles (TZ-04 §4.1). pFirst = C1 of experiment 2; the rest are invented except sMult = 1 for average. */
 export const R_PROFILES = {
   strong: { label: 'сильний', pFirst: 0.1, sMult: 1.5, share5: 0.8 },
