@@ -46,11 +46,23 @@ export interface TrueReadiness {
   readonly memoryOnly: number;
 }
 
+/** First moment the deck goal was reached (TZ-05 §11, decision 08.12). */
+export interface GoalReached {
+  readonly day: number;
+  readonly lesson: number;
+  /** Tests up to and including that lesson. */
+  readonly tests: number;
+}
+
 export interface RunResult {
   readonly params: RunParams;
   readonly journal: readonly JournalEvent[];
   readonly deck: Deck;
   readonly report: DeckReport;
+  /** Null if the goal was not reached before the deadline. */
+  readonly goalReached: GoalReached | null;
+  /** True if the run stopped at the goal (STOP_AT_GOAL = так), before the deadline. */
+  readonly stoppedAtGoal: boolean;
   /** Only for the R-learner. */
   readonly trueReadiness: TrueReadiness | null;
 }
@@ -86,8 +98,10 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
   const journal: JournalEvent[] = [];
   const unitOf = (d: Deck, id: string) => d.units.find((u) => u.itemId === id);
 
-  // Step 2: every lesson of days 0 .. deadline − 1.
-  for (let day = 0; day < settings.deadlineDays; day++) {
+  // Step 2: every lesson of days 0 .. deadline − 1; the goal is checked after each lesson (decision 08.12).
+  let goalReached: GoalReached | null = null;
+  let tests = 0;
+  lessons: for (let day = 0; day < settings.deadlineDays; day++) {
     for (let lesson = 1; lesson <= settings.lessonsPerDay; lesson++) {
       const now: Moment = { day, lesson };
       deck = nextLesson(deck, now);
@@ -107,13 +121,20 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
         if (button !== 1) successes.set(id, (successes.get(id) ?? 0) + 1);
         if (button === 5) fives.set(id, (fives.get(id) ?? 0) + 1);
         deck = applyGrade(deck, id, button);
+        tests++;
         const u = unitOf(deck, id);
         journal.push({ itemId: id, type: 'test', button, day, lesson, rules, rating: deck.lastApplied?.rating ?? null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
       }
+      if (goalReached === null && deckReport(deck).goalReached) {
+        goalReached = { day, lesson, tests };
+        // The app offers to stop the deck; the simulated learner agrees when STOP_AT_GOAL = так.
+        if (values.STOP_AT_GOAL === 'yes') break lessons;
+      }
     }
   }
+  const stoppedAtGoal = goalReached !== null && values.STOP_AT_GOAL === 'yes';
 
-  // Step 3: stop after the last lesson of the day before the deadline.
+  // Step 3: stop after the last lesson of the day before the deadline, or at the goal. Readiness is still R on the deadline day.
   const report = deckReport(deck);
   let trueReadiness: TrueReadiness | null = null;
   if (memory !== null && spec.method === 'rLearner') {
@@ -137,6 +158,8 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
     journal,
     deck,
     report,
+    goalReached,
+    stoppedAtGoal,
     trueReadiness,
   };
 }

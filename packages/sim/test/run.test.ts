@@ -30,6 +30,32 @@ describe('TZ-05 §11 run', () => {
     expect(r.trueReadiness).toBeNull();
   });
 
+  it('stop at the goal (decision 08.12): the run 2026-12-08_01 reaches 100% on day 50, lesson 1', () => {
+    const values = v({
+      LEARNER_METHOD: 'exp2', C1: 0.6, D1: 0.7, E1: 0.85,
+      DECK_SIZE: 25, UNITS_PER_LESSON: 10, LESSONS_PER_DAY: 10, DEADLINE_DAYS: 100, DECK_GOAL: 100,
+    });
+    const stop = runDeck(values, 1);
+    expect(stop.goalReached).toEqual({ day: 50, lesson: 1, tests: 4965 });
+    expect(stop.stoppedAtGoal).toBe(true);
+    const last = stop.journal[stop.journal.length - 1];
+    expect([last?.day, last?.lesson]).toEqual([50, 1]);
+    expect(stop.report.readyCount).toBe(25);
+
+    const go = runDeck({ ...values, STOP_AT_GOAL: 'no' }, 1);
+    expect(go.goalReached).toEqual({ day: 50, lesson: 1, tests: 4965 });
+    expect(go.stoppedAtGoal).toBe(false);
+    expect(go.journal.filter((e) => e.type === 'test')).toHaveLength(9955);
+    expect(go.journal.slice(0, stop.journal.length)).toEqual(stop.journal);
+  });
+
+  it('goal not reached: the run goes to the deadline', () => {
+    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
+    expect(r.goalReached).toBeNull();
+    expect(r.stoppedAtGoal).toBe(false);
+    expect(r.journal[r.journal.length - 1]?.day).toBe(1);
+  });
+
   it('journal rows carry rules version, FSRS rating, D and S', () => {
     const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 2, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 1 }));
     const first = r.journal.find((e) => e.type === 'test');
