@@ -54,7 +54,7 @@ function codeOf(fn: () => unknown): string | undefined {
 
 describe('TZ-03 §4 constants', () => {
   it('algorithm version', () => {
-    expect(ALGORITHM_VERSION).toBe('0.5.0');
+    expect(ALGORITHM_VERSION).toBe('0.6.0');
   });
 
   it('defaults match py-fsrs 6.3.3 and TZ-03 §4.2', () => {

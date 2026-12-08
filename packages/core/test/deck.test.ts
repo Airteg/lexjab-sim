@@ -63,7 +63,7 @@ describe('TZ-05 §4 constants', () => {
       readyR: 0.9,
       newPerDay: 8,
       newMinDays: 0,
-      buttonMap: '1.1',
+      buttonMap: 'hard',
       roundMode: 'a',
       exitStreak: 2,
     });
@@ -87,12 +87,12 @@ describe('TZ-05 §13 control examples', () => {
       row('д1 у5', '—', 'U12 5, U13 5, U14 5, U15 5, U1 5'),
     ]);
     const rep = deckReport(deck);
-    expect(rep.units.slice(0, 2).map((u) => [u.itemId, u.s, u.rDeadline, u.tests])).toEqual([
-      ['U0', 2.3065, 0.9095, 3],
-      ['U1', 7.3192, 0.9808, 3],
+    expect(rep.units.slice(0, 2).map((u) => [u.itemId, u.d, u.s, u.rDeadline, u.tests])).toEqual([
+      ['U0', 1, 19.9147, 0.9856, 3],
+      ['U1', 1, 22.2465, 0.9934, 3],
     ]);
-    expect(rep.units.slice(2, 8).every((u) => u.s === 2.3065 && u.rDeadline === 0.9095)).toBe(true);
-    expect(rep.units.slice(8, 16).every((u) => u.s === 2.3065 && u.rDeadline === 0.9468)).toBe(true);
+    expect(rep.units.slice(2, 8).every((u) => u.s === 13.0461 && u.rDeadline === 0.9786)).toBe(true);
+    expect(rep.units.slice(8, 16).every((u) => u.s === 13.0461 && u.rDeadline === 0.9889)).toBe(true);
     expect(rep.units.slice(16).every((u) => !u.introduced && u.rDeadline === 0)).toBe(true);
     expect(rep.readyCount).toBe(16);
     expect(rep.goalReached).toBe(false); // 64% < 90%
@@ -108,14 +108,14 @@ describe('TZ-05 §13 control examples', () => {
       row('д1 у2', '—', 'U0 5, U1 5'),
       row('д2 у1', '—', 'U2 5, U1 5'),
       row('д2 у2', '—', 'U0 1, U2 5'),
-      row('д3 у1', '—', 'U0 5, U2 5'),
-      row('д3 у2', '—', 'U0 5, U1 5'),
+      row('д3 у1', '—', 'U0 5, U1 5'),
+      row('д3 у2', '—', 'U0 5, U2 5'),
     ]);
     const rep = deckReport(deck);
     expect(rep.units.map((u) => [u.itemId, u.d, u.s, u.rDeadline, u.tests])).toEqual([
-      ['U0', 7.3678, 3.0523, 0.958, 5],
-      ['U1', 2.0974, 11.9983, 0.988, 4],
-      ['U2', 2.0974, 11.9947, 0.988, 4],
+      ['U0', 4.6737, 9.5461, 0.985, 5],
+      ['U1', 1, 30.7938, 0.9952, 4],
+      ['U2', 1, 35.2333, 0.9958, 4],
     ]);
     expect(rep.readyCount).toBe(3);
     expect(rep.goalReached).toBe(true);
@@ -139,18 +139,17 @@ describe('TZ-05 §13 control examples', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'a' }, script);
       expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 8.7115, 0.9892, 0.8993],
-        ['U1', 2.0631, 7.327, 0.9808],
+        ['U0', 1, 19.412, 0.9924],
+        ['U1', 1, 135.649, 0.9989],
       ]);
-      expect(deckReport(deck).units[0]?.ready).toBe(false);
     });
 
     it('б', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'b' }, script);
       expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 6.3574, 1.9401, 0.9389],
-        ['U1', 2.0699, 7.3231, 0.9808],
+        ['U0', 1, 21.4302, 0.9931],
+        ['U1', 1, 72.1505, 0.9979],
       ]);
     });
 
@@ -158,8 +157,8 @@ describe('TZ-05 §13 control examples', () => {
       const { deck, log } = play(2, { ...settings, roundMode: 'c' }, script);
       expect(log).toEqual(lessons);
       expect(finalOf(deck)).toEqual([
-        ['U0', 2.0836, 7.3153, 0.9808],
-        ['U1', 2.0699, 7.3231, 0.9808],
+        ['U0', 1, 55.5245, 0.9973],
+        ['U1', 1, 72.1505, 0.9979],
       ]);
     });
 
@@ -194,8 +193,8 @@ describe('TZ-05 §13 control examples', () => {
     expect(log).toEqual([row('д0 у1', 'U0 U1', '—'), row('д0 у2', '—', 'U0 5, U1 5')]);
     const rep = deckReport(deck);
     expect(rep.units.map((u) => [u.itemId, u.inRound, u.s, u.rDeadline, u.ready])).toEqual([
-      ['U0', true, 2.3065, 0.9468, true],
-      ['U1', true, 2.3065, 0.9468, true],
+      ['U0', true, 8.2956, 0.9829, true],
+      ['U1', true, 8.2956, 0.9829, true],
       ['U2', false, null, 0, false],
     ]);
     expect(rep.readyCount).toBe(2);
@@ -269,15 +268,15 @@ describe('TZ-05 §6 buttons and rounds', () => {
     return nextLesson(deck, { day: 0, lesson: 2 });
   };
 
-  it('button map 1.1 and 1.2 (TZ-05 §6.1)', () => {
-    const r11 = (b: Grade) => applyGrade(lesson2({ buttonMap: '1.1' }), 'U0', b).lastApplied?.rating;
-    const r12 = (b: Grade) => applyGrade(lesson2({ buttonMap: '1.2' }), 'U0', b).lastApplied?.rating;
-    expect([r11(1), r11(3), r11(5)]).toEqual([1, 2, 3]);
-    expect([r12(1), r12(3), r12(5)]).toEqual([1, 3, 4]);
+  it('buttons: «1» = Again, «5» = Easy; «3» = Hard (norm) or Good (TZ-05 §6.1, decision 08.12)', () => {
+    const rh = (b: Grade) => applyGrade(lesson2({ buttonMap: 'hard' }), 'U0', b).lastApplied?.rating;
+    const rg = (b: Grade) => applyGrade(lesson2({ buttonMap: 'good' }), 'U0', b).lastApplied?.rating;
+    expect([rh(1), rh(3), rh(5)]).toEqual([1, 2, 4]);
+    expect([rg(1), rg(3), rg(5)]).toEqual([1, 3, 4]);
   });
 
-  it('round «5 5» with 1.2 gives S = 13.0461 (TZ-05 §6.1)', () => {
-    let deck = applyGrade(lesson2({ buttonMap: '1.2' }), 'U0', 5);
+  it('round «5 5» gives S = 13.0461 (TZ-05 §6.1)', () => {
+    let deck = applyGrade(lesson2({}), 'U0', 5);
     deck = applyGrade(nextLesson(deck, { day: 0, lesson: 3 }), 'U0', 5);
     expect(unit(deck, 'U0').fsrs.s).toBe(13.0461);
     expect(unit(deck, 'U0').inRound).toBe(false);

@@ -131,8 +131,8 @@ export const STOP_AT_GOAL_OPTIONS: readonly ChoiceOption[] = [
 
 /** TZ-05 §6.1. */
 export const BUTTON_MAP_OPTIONS: readonly ChoiceOption[] = [
-  { id: '1.1', label: '1.1: Again / Hard / Good' },
-  { id: '1.2', label: '1.2: Again / Good / Easy' },
+  { id: 'hard', label: '«3» = Hard' },
+  { id: 'good', label: '«3» = Good (тимчасово)' },
 ];
 
 /** TZ-05 §6.3. */
@@ -197,7 +197,7 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'READY_R', group: 'deck', kind: 'prob', label: 'Поріг готовності R(дедлайн)', description: 'Юніт готовий, якщо прогноз FSRS імовірності пригадати на дедлайні не менший.', spec: 'ТЗ-05 §4' },
   { key: 'NEW_PER_DAY', group: 'deck', kind: 'int', min: 0, max: NEW_PER_DAY_MAX, label: 'Нових на день, не більше', description: 'Скільки нових юнітів можна ознайомити за день.', spec: 'ТЗ-05 §4' },
   { key: 'NEW_MIN_DAYS', group: 'deck', kind: 'int', min: 0, label: 'N — днів до дедлайну для нових', description: 'Нові ознайомлюються, лише поки до дедлайну не менше N днів. 0 — правило вимкнене.', spec: 'ТЗ-05 §4' },
-  { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопки 1 / 3 / 5 → FSRS', description: 'Яку оцінку FSRS дає кожна кнопка.', spec: 'ТЗ-05 §6.1' },
+  { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопка «3» → FSRS', description: '«1» = Again, «5» = Easy; «3» = Hard або Good (тимчасовий перемикач).', spec: 'ТЗ-05 §6.1' },
   { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
   { key: 'STOP_AT_GOAL', group: 'deck', kind: 'choice', options: STOP_AT_GOAL_OPTIONS, label: 'Зупиняти, коли мета досягнута', description: 'Учень погоджується зупинити колоду, щойно мета досягнута.', spec: 'ТЗ-05 §11' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
