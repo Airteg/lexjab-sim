@@ -140,6 +140,7 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
 .map-view {
   --grid: color-mix(in srgb, var(--fg) 8%, transparent);
   --guide-c: color-mix(in srgb, var(--fg) 30%, transparent);
+  --odd-day: color-mix(in srgb, var(--fg) 5%, transparent);
   font-size: 11px; font-variant-numeric: tabular-nums;
   min-block-size: 0; overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
@@ -193,7 +194,9 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
     repeating-linear-gradient(to right, transparent 0 calc(var(--guide) * var(--day-w) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--day-w))),
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--guide) * var(--row-h) - 1px), var(--guide-c) 0 calc(var(--guide) * var(--row-h))),
     repeating-linear-gradient(to right, transparent 0 calc(var(--day-w) - 1px), var(--grid-x) 0 var(--day-w)),
-    repeating-linear-gradient(to bottom, transparent 0 calc(var(--row-h) - 1px), var(--grid-y) 0 var(--row-h));
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--row-h) - 1px), var(--grid-y) 0 var(--row-h)),
+    /* Odd days (1, 3, 5, …; days start at 0) slightly greyer (Vitaliy, 08.12). */
+    repeating-linear-gradient(to right, transparent 0 var(--day-w), var(--odd-day) 0 calc(2 * var(--day-w)));
 }
 /* Mark: a share of the cell, 2–6px thick, but never thicker than its row (thin rows of 1–2px). */
 .mark {
