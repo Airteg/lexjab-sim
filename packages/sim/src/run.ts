@@ -3,11 +3,12 @@ import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, nextLesson } fro
 import type { Deck, DeckReport, FsrsRating, Grade, Moment } from '@lexjab/core';
 import { learnerFromSpec } from './learners.ts';
 import type { GradeFn, LearnerSpec } from './learners.ts';
-import { createMemory, gradeMemory, memoryRetrievability } from './memory.ts';
-import type { MemoryState } from './memory.ts';
+import { createMemory, memoryRetrievability, testMemoryUnit } from './memory.ts';
+import type { MemoryState, MemoryUnit } from './memory.ts';
 import { daySchedule, deckSettings, learnerSpec, validateValues } from './registry.ts';
 import type { ConstantValues } from './registry.ts';
 import { mulberry32 } from './rng.ts';
+import type { Rand } from './rng.ts';
 import { SIM_VERSION } from './version.ts';
 
 /** One journal row (TZ-05 §11; FSRS spec §3). */
@@ -55,6 +56,7 @@ export interface GoalReached {
 }
 
 export interface RunResult {
+  readonly mode: 'deck';
   readonly params: RunParams;
   readonly journal: readonly JournalEvent[];
   readonly deck: Deck;
@@ -82,17 +84,11 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
   const ids = Array.from({ length: values.DECK_SIZE }, (_, i) => `U${i}`);
   const rand = mulberry32(seed);
   const spec = learnerSpec(values);
-  const schedule = daySchedule(values);
   const settings = deckSettings(values);
   const rules = `${ALGORITHM_VERSION}/${settings.buttonMap}/${ROUND_LABEL[settings.roundMode]}`;
 
   // Step 1: the learner model draws its start numbers before the first lesson (TZ-02 §3.5, TZ-04 §4.2).
-  let memory: MemoryState | null = null;
-  let gradeFn: GradeFn | null = null;
-  if (spec.method === 'rLearner') memory = createMemory(ids, spec, rand);
-  else gradeFn = learnerFromSpec(spec, ids, rand);
-  const successes = new Map<string, number>();
-  const fives = new Map<string, number>();
+  const learner = createLearner(values, ids, rand);
 
   let deck = createDeck(ids, settings);
   const journal: JournalEvent[] = [];
@@ -110,16 +106,7 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
         journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
       }
       for (const id of deck.lessonItems) {
-        let button: Grade;
-        if (memory !== null && spec.method === 'rLearner') {
-          const g = gradeMemory(memory, id, now, spec, schedule, rand);
-          memory = g.state;
-          button = g.grade;
-        } else {
-          button = (gradeFn as GradeFn)({ itemId: id, successes: successes.get(id) ?? 0, fives: fives.get(id) ?? 0 }, rand);
-        }
-        if (button !== 1) successes.set(id, (successes.get(id) ?? 0) + 1);
-        if (button === 5) fives.set(id, (fives.get(id) ?? 0) + 1);
+        const button = learner.grade(id, now);
         deck = applyGrade(deck, id, button);
         tests++;
         const u = unitOf(deck, id);
@@ -137,12 +124,12 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
   // Step 3: stop after the last lesson of the day before the deadline, or at the goal. Readiness is still R on the deadline day.
   const report = deckReport(deck);
   let trueReadiness: TrueReadiness | null = null;
-  if (memory !== null && spec.method === 'rLearner') {
+  if (learner.trueR !== null) {
     // True R at «deadline day, lesson 1» (TZ-05 §10, invented moment).
     const at: Moment = { day: settings.deadlineDays, lesson: 1 };
-    const mem = memory;
+    const trueR = learner.trueR;
     const units = report.units.map((u) => {
-      const rTrue = memoryRetrievability(mem, u.itemId, at, spec, schedule);
+      const rTrue = trueR(u.itemId, at);
       return { itemId: u.itemId, rTrue, readyTrue: rTrue >= settings.readyR, readyPlanner: u.ready };
     });
     trueReadiness = {
@@ -154,6 +141,7 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
   }
 
   return {
+    mode: 'deck',
     params: { algorithmVersion: ALGORITHM_VERSION, simVersion: SIM_VERSION, seed, learner: spec, values: { ...values } },
     journal,
     deck,
@@ -166,3 +154,41 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
 
 /** Ukrainian letters of the round variants, for the journal and the UI. */
 export const ROUND_LABEL: Record<'a' | 'b' | 'c', string> = { a: 'а', b: 'б', c: 'в' };
+
+/** A learner model bound to one run: grades a unit at a moment; the R-learner also tells its true R (TZ-04). */
+export interface Learner {
+  readonly grade: (itemId: string, now: Moment) => Grade;
+  /** True memory R of a unit at a moment; null for models that do not depend on the pause. */
+  readonly trueR: ((itemId: string, at: Moment) => number) | null;
+}
+
+/** Creates the learner model of the constants; draws its start numbers from `rand` (TZ-02 §3.5, TZ-04 §4.2). */
+export function createLearner(values: ConstantValues, ids: readonly string[], rand: Rand): Learner {
+  const spec = learnerSpec(values);
+  if (spec.method === 'rLearner') {
+    const schedule = daySchedule(values);
+    // The learner owns its memory, so a test updates it in place: copying 2 000 units per test is too slow for the base.
+    const units: Record<string, MemoryUnit> = { ...createMemory(ids, spec, rand).units };
+    const memory: MemoryState = { units };
+    return {
+      grade: (id, now) => {
+        const g = testMemoryUnit(memory, id, now, spec, schedule, rand);
+        units[id] = g.unit;
+        return g.grade;
+      },
+      trueR: (id, at) => memoryRetrievability(memory, id, at, spec, schedule),
+    };
+  }
+  const gradeFn: GradeFn = learnerFromSpec(spec, ids, rand);
+  const successes = new Map<string, number>();
+  const fives = new Map<string, number>();
+  return {
+    grade: (id) => {
+      const button = gradeFn({ itemId: id, successes: successes.get(id) ?? 0, fives: fives.get(id) ?? 0 }, rand);
+      if (button !== 1) successes.set(id, (successes.get(id) ?? 0) + 1);
+      if (button === 5) fives.set(id, (fives.get(id) ?? 0) + 1);
+      return button;
+    },
+    trueR: null,
+  };
+}

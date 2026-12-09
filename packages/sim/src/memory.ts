@@ -119,6 +119,23 @@ export function gradeFromR(r: number, x: number, p: RLearnerParams): Grade {
   return u < p.share5 ? 5 : 3;
 }
 
+/** One test of a unit: grade and the unit's updated true memory (TZ-04 §5–§6). Draws exactly one random number. */
+export function testMemoryUnit(
+  state: MemoryState,
+  unitId: string,
+  now: Moment,
+  p: RLearnerParams,
+  s: DaySchedule,
+  rand: Rand,
+): { grade: Grade; unit: MemoryUnit } {
+  const r = memoryRetrievability(state, unitId, now, p, s);
+  const grade = gradeFromR(r, rand(), p);
+  const u = unitOf(state, unitId);
+  // TZ-04 §6: success → Good, failure → Again; standard parameters; time by day numbers (TZ-03 §3).
+  const fsrs = fsrsReview(u.fsrs, grade === 1 ? 1 : 3, now, DEFAULT_FSRS_PARAMS);
+  return { grade, unit: { ...u, fsrs } };
+}
+
 /** One test of a unit: grade and updated true memory (TZ-04 §5–§6). Draws exactly one random number. */
 export function gradeMemory(
   state: MemoryState,
@@ -128,10 +145,6 @@ export function gradeMemory(
   s: DaySchedule,
   rand: Rand,
 ): { grade: Grade; state: MemoryState } {
-  const r = memoryRetrievability(state, unitId, now, p, s);
-  const grade = gradeFromR(r, rand(), p);
-  const u = unitOf(state, unitId);
-  // TZ-04 §6: success → Good, failure → Again; standard parameters; time by day numbers (TZ-03 §3).
-  const fsrs = fsrsReview(u.fsrs, grade === 1 ? 1 : 3, now, DEFAULT_FSRS_PARAMS);
-  return { grade, state: { units: { ...state.units, [unitId]: { ...u, fsrs } } } };
+  const { grade, unit } = testMemoryUnit(state, unitId, now, p, s, rand);
+  return { grade, state: { units: { ...state.units, [unitId]: unit } } };
 }

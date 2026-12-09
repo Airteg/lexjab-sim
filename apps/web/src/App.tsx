@@ -1,6 +1,6 @@
 import { ALGORITHM_VERSION } from '@lexjab/core';
 import { validateValues } from '@lexjab/sim';
-import type { ConstantValues, RunResult } from '@lexjab/sim';
+import type { AnyRunResult, ConstantValues } from '@lexjab/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadValues, saveValues } from './lib/storage.ts';
 import { useHeightVar } from './lib/sticky.ts';
@@ -26,7 +26,7 @@ export function App() {
   const [values, setValues] = useState<ConstantValues>(loadValues);
   const [seed, setSeed] = useState<number>(values.BASE_SEED);
   // The last run survives tab switches; it is recomputed only by «Прогнати».
-  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [runResult, setRunResult] = useState<AnyRunResult | null>(null);
   const errors = useMemo(() => validateValues(values), [values]);
 
   useEffect(() => saveValues(values), [values]);
@@ -61,7 +61,15 @@ export function App() {
       <main>
         {tab === 'constants' && <ConstantsPage values={values} errors={errors} onChange={setValues} />}
         {tab === 'run' && (
-          <RunPage values={values} errors={errors} seed={seed} onSeed={setSeed} result={runResult} onResult={setRunResult} />
+          <RunPage
+            values={values}
+            errors={errors}
+            seed={seed}
+            onSeed={setSeed}
+            onMode={(mode) => setValues((v) => ({ ...v, RUN_MODE: mode }))}
+            result={runResult}
+            onResult={setRunResult}
+          />
         )}
         {tab === 'series' && <Placeholder what="Серія" />}
       </main>
