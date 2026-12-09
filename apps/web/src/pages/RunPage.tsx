@@ -22,6 +22,8 @@ interface Props {
   onMode: (mode: RunMode) => void;
   result: AnyRunResult | null;
   onResult: (r: AnyRunResult) => void;
+  /** Opens the constants sidebar (shown when the constants have errors). */
+  onOpenConstants: () => void;
 }
 
 const pct = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });
@@ -153,7 +155,7 @@ function mapData(result: AnyRunResult): MapData {
   };
 }
 
-export function RunPage({ values, errors, seed, onSeed, onMode, result, onResult }: Props) {
+export function RunPage({ values, errors, seed, onSeed, onMode, result, onResult, onOpenConstants }: Props) {
   const [seedText, setSeedText] = useState(String(seed));
   const seedValue = parseNumber(seedText);
   const seedOk = Number.isInteger(seedValue) && seedValue >= 0;
@@ -252,7 +254,11 @@ export function RunPage({ values, errors, seed, onSeed, onMode, result, onResult
           </>
         )}
       </div>
-      {errors.length > 0 && <div className="errors">Виправ константи на сторінці «Константи».</div>}
+      {errors.length > 0 && (
+        <div className="errors">
+          Виправ константи: <button onClick={onOpenConstants}>Відкрити константи</button>
+        </div>
+      )}
       {failure && <div className="errors">Прогін не вдався: {failure}</div>}
       {!result && !busy && <p className="muted">Натисни «Прогнати»: прогін рахується з поточними константами і зерном.</p>}
 
