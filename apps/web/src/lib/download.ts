@@ -21,7 +21,11 @@ export function runJournalCsv(r: RunResult): string {
   return `${rows.join('\n')}\n`;
 }
 
-/** Whole run as JSON: everything needed to repeat it (params), report, true readiness and the journal. */
+/** Whole run as JSON: everything needed to repeat it (params), report, goal moment, true readiness and the journal. */
 export function runJson(r: RunResult): string {
-  return JSON.stringify({ params: r.params, report: r.report, trueReadiness: r.trueReadiness, journal: r.journal }, null, 1);
+  return JSON.stringify(
+    { params: r.params, report: r.report, goalReached: r.goalReached, stoppedAtGoal: r.stoppedAtGoal, trueReadiness: r.trueReadiness, journal: r.journal },
+    null,
+    1,
+  );
 }
