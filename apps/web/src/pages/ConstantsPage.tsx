@@ -17,6 +17,8 @@ import type { ReactNode } from 'react';
 import { ChanceTable } from '../components/ChanceTable.tsx';
 import { InfoButton, Paragraphs, specUrl } from '../components/InfoButton.tsx';
 import { isChanged, valueText } from '../lib/deviation.ts';
+import { loadPanelTab, savePanelTab } from '../lib/sidebar.ts';
+import type { PanelTab } from '../lib/sidebar.ts';
 import { parseNumber } from '../lib/format.ts';
 
 interface Props {
@@ -216,9 +218,26 @@ function ChancesCard({ values, errors }: { values: ConstantValues; errors: strin
   );
 }
 
+/** Tabs of the constants panel (Vitaliy, 09.12): groups stacked in one column inside a tab. */
+const PANEL_TABS: { id: PanelTab; label: string; cards: (ConstantGroup | 'chances')[] }[] = [
+  { id: 'deck', label: 'Колода й урок', cards: ['deck'] },
+  { id: 'learner', label: 'Учень', cards: ['learner', 'chances'] },
+  { id: 'base', label: 'Глобальна база', cards: ['base'] },
+  { id: 'other', label: 'Інше', cards: ['run', 'view'] },
+];
+
+/** Number of constants of a tab that differ from the norm (shown on the tab). */
+function changedCount(cards: readonly (ConstantGroup | 'chances')[], values: ConstantValues): number {
+  return REGISTRY.filter((d) => cards.includes(d.group) && isRelevant(d, values) && isChanged(d.key, values)).length;
+}
+
 export function ConstantsPage({ values, errors, onChange }: Props) {
-  // Page columns; cards in one column are stacked in one grid cell (FSRS spec, 04.12 layout).
-  const columns: (ConstantGroup | 'chances')[][] = [['deck', 'view'], ['learner'], ['chances'], ['base', 'run']];
+  const [tab, setTab] = useState<PanelTab>(loadPanelTab);
+  const current = PANEL_TABS.find((t) => t.id === tab) ?? PANEL_TABS[0]!;
+  const pick = (t: PanelTab) => {
+    setTab(t);
+    savePanelTab(t);
+  };
   return (
     <div>
       <div className="toolbar">
@@ -231,8 +250,23 @@ export function ConstantsPage({ values, errors, onChange }: Props) {
           ))}
         </div>
       )}
-      <div className="groups">
-        {columns.map((col) => (
+      <div className="panel-tabs" role="tablist">
+        {PANEL_TABS.map((t) => {
+          const n = changedCount(t.cards, values);
+          return (
+            <button key={t.id} role="tab" aria-selected={t.id === current.id} className={t.id === current.id ? 'active' : ''} onClick={() => pick(t.id)}>
+              {t.label}
+              {n > 0 && (
+                <span className="panel-badge" title="Змінено відносно норми">
+                  {n}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="panel-cards">
+        {[current.cards].map((col) => (
           <div key={col.join('+')} className="group-col">
             {col.map((g) =>
               g === 'chances' ? (
