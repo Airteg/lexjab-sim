@@ -5,6 +5,7 @@ export type CoreErrorCode =
   | 'INVALID_FSRS_PARAMS'
   | 'FUZZ_WITHOUT_RNG'
   | 'INVALID_DECK'
+  | 'INVALID_BASE'
   | 'INVALID_BUTTON'
   | 'NOT_IN_LESSON'
   | 'ALREADY_GRADED';

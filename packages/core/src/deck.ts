@@ -215,10 +215,64 @@ function compareQueue(
   return (pos.get(a.itemId) as number) - (pos.get(b.itemId) as number);
 }
 
-function compareMoments(a: Moment | null, b: Moment | null): number {
+export function compareMoments(a: Moment | null, b: Moment | null): number {
   if (a === null) return b === null ? 0 : -1;
   if (b === null) return 1;
   return a.day - b.day || a.lesson - b.lesson;
+}
+
+/** Settings that decide how a button changes a unit: shared by the deck (TZ-05 §6) and the base (TZ-06 §6). */
+export interface GradeRules {
+  readonly buttonMap: ButtonMap;
+  readonly roundMode: RoundMode;
+  readonly exitStreak: number;
+}
+
+/** One button on one unit at `now` (TZ-05 §6, §9): FSRS rating, round, last test. */
+export function gradeUnit(
+  unit: DeckUnit,
+  button: Grade,
+  now: Moment,
+  st: GradeRules,
+  params: FsrsParams,
+): { unit: DeckUnit; rating: FsrsRating | null } {
+  const mapped = BUTTON_MAPS[st.buttonMap][button];
+  let fsrs = unit.fsrs;
+  let rating: FsrsRating | null = null;
+  let { inRound, streak5, roundFails } = unit;
+
+  if (!unit.inRound) {
+    // Test outside a round: a normal FSRS review in every variant (TZ-05 §6.3).
+    fsrs = fsrsReview(fsrs, mapped, now, params);
+    rating = mapped;
+    if (button === 1) {
+      // «1» outside a round starts a new round (TZ-05 §6.2, decision 5А).
+      inRound = true;
+      streak5 = 0;
+      roundFails = 0;
+    }
+  } else {
+    if (st.roundMode === 'a') {
+      fsrs = fsrsReview(fsrs, mapped, now, params);
+      rating = mapped;
+    }
+    streak5 = button === 5 ? streak5 + 1 : 0;
+    if (button === 1) roundFails += 1;
+    if (streak5 >= st.exitStreak) {
+      inRound = false;
+      if (st.roundMode !== 'a') {
+        // Variants б, в: one FSRS rating on exit, with no learning steps, so the unit becomes Review (TZ-05 §6.3).
+        const exitRating: FsrsRating = st.roundMode === 'c' ? 3 : roundFails === 0 ? 3 : roundFails === 1 ? 2 : 1;
+        fsrs = fsrsReview(fsrs, exitRating, now, { ...params, learningSteps: 0, relearningSteps: 0 });
+        rating = exitRating;
+      }
+    }
+  }
+
+  return {
+    unit: { ...unit, fsrs, inRound, streak5, roundFails, lastTest: { day: now.day, lesson: now.lesson }, tests: unit.tests + 1 },
+    rating,
+  };
 }
 
 /** Applies a raw button to a unit of the current lesson (TZ-05 §9). */
@@ -232,52 +286,8 @@ export function applyGrade(deck: Deck, itemId: string, button: Grade): Deck {
   if (deck.graded.includes(itemId)) {
     throw new CoreError('ALREADY_GRADED', `Unit ${itemId} is already graded in this lesson`);
   }
-  const now = deck.now;
-  const st = deck.settings;
   const unit = deck.units.find((u) => u.itemId === itemId) as DeckUnit;
-  const mapped = BUTTON_MAPS[st.buttonMap][button];
-
-  let fsrs = unit.fsrs;
-  let rating: FsrsRating | null = null;
-  let { inRound, streak5, roundFails } = unit;
-
-  if (!unit.inRound) {
-    // Test outside a round: a normal FSRS review in every variant (TZ-05 §6.3).
-    fsrs = fsrsReview(fsrs, mapped, now, deck.fsrsParams);
-    rating = mapped;
-    if (button === 1) {
-      // «1» outside a round starts a new round (TZ-05 §6.2, decision 5А).
-      inRound = true;
-      streak5 = 0;
-      roundFails = 0;
-    }
-  } else {
-    if (st.roundMode === 'a') {
-      fsrs = fsrsReview(fsrs, mapped, now, deck.fsrsParams);
-      rating = mapped;
-    }
-    streak5 = button === 5 ? streak5 + 1 : 0;
-    if (button === 1) roundFails += 1;
-    if (streak5 >= st.exitStreak) {
-      inRound = false;
-      if (st.roundMode !== 'a') {
-        // Variants б, в: one FSRS rating on exit, with no learning steps, so the unit becomes Review (TZ-05 §6.3).
-        const exitRating: FsrsRating = st.roundMode === 'c' ? 3 : roundFails === 0 ? 3 : roundFails === 1 ? 2 : 1;
-        fsrs = fsrsReview(fsrs, exitRating, now, { ...deck.fsrsParams, learningSteps: 0, relearningSteps: 0 });
-        rating = exitRating;
-      }
-    }
-  }
-
-  const updated: DeckUnit = {
-    ...unit,
-    fsrs,
-    inRound,
-    streak5,
-    roundFails,
-    lastTest: { day: now.day, lesson: now.lesson },
-    tests: unit.tests + 1,
-  };
+  const { unit: updated, rating } = gradeUnit(unit, button, deck.now, deck.settings, deck.fsrsParams);
   return {
     ...deck,
     units: deck.units.map((u) => (u.itemId === itemId ? updated : u)),

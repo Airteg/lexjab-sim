@@ -1,4 +1,4 @@
-// Algorithm module: FSRS (TZ-03) and the deadline deck engine (TZ-05). SM-2 and the TZ-01 queue were removed on 04.12.2026.
+// Algorithm module: FSRS (TZ-03), the deadline deck engine (TZ-05) and the global base engine (TZ-06). SM-2 and the TZ-01 queue were removed on 04.12.2026.
 export { CoreError } from './errors.ts';
 export type { CoreErrorCode } from './errors.ts';
 export { ALGORITHM_VERSION } from './version.ts';
@@ -27,6 +27,9 @@ export {
   createDeck,
   deadlineR,
   deckReport,
+  gradeUnit,
   nextLesson,
 } from './deck.ts';
-export type { AppliedGrade, ButtonMap, Deck, DeckReport, DeckSettings, DeckUnit, RoundMode, UnitReport } from './deck.ts';
+export type { AppliedGrade, ButtonMap, Deck, DeckReport, DeckSettings, DeckUnit, GradeRules, RoundMode, UnitReport } from './deck.ts';
+export { DEFAULT_BASE_SETTINGS, applyBaseGrade, createBase, isDue, nextBaseLesson } from './base.ts';
+export type { Base, BaseSettings, BaseUnit } from './base.ts';

@@ -1,4 +1,4 @@
-import type { ConstantValues, RunResult } from '@lexjab/sim';
+import type { AnyRunResult, ConstantValues } from '@lexjab/sim';
 import type { RunIn, RunOut } from '../run.worker.ts';
 
 export interface RunJob {
@@ -6,7 +6,7 @@ export interface RunJob {
 }
 
 /** Starts one run in a worker; calls back once with the result or an error. */
-export function startRun(values: ConstantValues, seed: number, onDone: (r: RunResult) => void, onError: (msg: string) => void): RunJob {
+export function startRun(values: ConstantValues, seed: number, onDone: (r: AnyRunResult) => void, onError: (msg: string) => void): RunJob {
   const w = new Worker(new URL('../run.worker.ts', import.meta.url), { type: 'module' });
   w.onmessage = (e: MessageEvent<RunOut>) => {
     w.terminate();

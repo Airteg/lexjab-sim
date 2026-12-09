@@ -1,18 +1,19 @@
 // Constants registry (spec 02 §7). The Constants page of the site is generated from it.
 // Labels and descriptions are UI text, therefore Ukrainian.
 // SM-2 constants (EF, fillers) and the TZ-01 run constants were removed on 04.12.2026: FSRS only.
-import { DECK_GOAL_OPTIONS, DEFAULT_DECK_SETTINGS, NEW_PER_DAY_MAX } from '@lexjab/core';
-import type { ButtonMap, DeckSettings, RoundMode } from '@lexjab/core';
+import { DECK_GOAL_OPTIONS, DEFAULT_DECK_SETTINGS, DEFAULT_FSRS_PARAMS, NEW_PER_DAY_MAX } from '@lexjab/core';
+import type { BaseSettings, ButtonMap, DeckSettings, FsrsParams, RoundMode } from '@lexjab/core';
 import { EXP2_PROFILES } from './learners.ts';
 import { R_PROFILES, WORK_DAY } from './memory.ts';
 import type { DaySchedule, SuccessSplit } from './memory.ts';
 import type { LearnerMethodId, LearnerSpec } from './learners.ts';
 
-export type ConstantGroup = 'deck' | 'view' | 'learner' | 'run';
+export type ConstantGroup = 'deck' | 'base' | 'view' | 'learner' | 'run';
 
 /** Order of the keys = order of the groups on the page (columns of the top row). */
 export const GROUP_LABELS: Record<ConstantGroup, string> = {
   deck: 'Колода й урок',
+  base: 'Глобальна база',
   view: 'Відображення',
   learner: 'Модель учня',
   run: 'Прогін і серія',
@@ -31,6 +32,11 @@ export interface ConstantValues {
   BUTTON_MAP: ButtonMap;
   ROUND_MODE: RoundMode;
   STOP_AT_GOAL: StopAtGoal;
+  RUN_MODE: RunMode;
+  BASE_SIZE: number;
+  BASE_DAYS: number;
+  DESIRED_RETENTION: number;
+  MASTERED_S: number;
   LEARNER_METHOD: LearnerMethodId;
   DICE_P1: number;
   DICE_P3: number;
@@ -129,6 +135,17 @@ export const STOP_AT_GOAL_OPTIONS: readonly ChoiceOption[] = [
   { id: 'no', label: 'ні' },
 ];
 
+/** Which engine the run page runs (TZ-06 §4, §11). */
+export type RunMode = 'deck' | 'base';
+
+export const RUN_MODE_OPTIONS: readonly ChoiceOption[] = [
+  { id: 'deck', label: 'колода' },
+  { id: 'base', label: 'база' },
+];
+
+/** S threshold of a mastered unit, days (TZ-06 §4, decision 09.12: 21 of 21 / 30). */
+export const MASTERED_S_OPTIONS: readonly number[] = Object.freeze([21, 30]);
+
 /** TZ-05 §6.1. */
 export const BUTTON_MAP_OPTIONS: readonly ChoiceOption[] = [
   { id: 'hard', label: '«3» = Hard' },
@@ -166,6 +183,11 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   BUTTON_MAP: deck.buttonMap,
   ROUND_MODE: deck.roundMode,
   STOP_AT_GOAL: 'yes',
+  RUN_MODE: 'deck',
+  BASE_SIZE: 2000,
+  BASE_DAYS: 365,
+  DESIRED_RETENTION: DEFAULT_FSRS_PARAMS.desiredRetention,
+  MASTERED_S: 21,
   LEARNER_METHOD: 'exp2',
   DICE_P1: 0.2,
   DICE_P3: 0.4,
@@ -200,6 +222,11 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопка «3» → FSRS', description: '«1» = Again, «5» = Easy; «3» = Hard або Good (тимчасовий перемикач).', spec: 'ТЗ-05 §6.1' },
   { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
   { key: 'STOP_AT_GOAL', group: 'deck', kind: 'choice', options: STOP_AT_GOAL_OPTIONS, label: 'Зупиняти, коли мета досягнута', description: 'Учень погоджується зупинити колоду, щойно мета досягнута.', spec: 'ТЗ-05 §11' },
+  { key: 'RUN_MODE', group: 'base', kind: 'choice', options: RUN_MODE_OPTIONS, label: 'Режим прогону', description: 'Колода з дедлайном або глобальна база. Перемикач є й на сторінці «Прогін».', spec: 'ТЗ-06 §4' },
+  { key: 'BASE_SIZE', group: 'base', kind: 'int', min: 1, label: 'Юнітів у базі', description: 'На старті всі нові; входять не більше «Нових на день» за день.', spec: 'ТЗ-06 §4' },
+  { key: 'BASE_DAYS', group: 'base', kind: 'int', min: 1, label: 'Днів прогону бази', description: 'Прогін — уроки днів 0 … дні − 1.', spec: 'ТЗ-06 §4' },
+  { key: 'DESIRED_RETENTION', group: 'base', kind: 'number', min: 0.7, max: 0.99, label: 'Бажана ймовірність пригадування', description: 'FSRS ставить повтор, коли R падає до цього значення. Лише для бази.', spec: 'ТЗ-06 §4' },
+  { key: 'MASTERED_S', group: 'base', kind: 'intChoice', options: MASTERED_S_OPTIONS, label: 'Поріг S освоєння, днів', description: 'Юніт освоєний, якщо S не менша.', spec: 'ТЗ-06 §4' },
   { key: 'LEARNER_METHOD', group: 'learner', kind: 'method', options: LEARNER_METHODS, label: 'Модель учня', description: 'Правило, за яким вигаданий учень ставить оцінки.', spec: 'ТЗ-02 §3' },
   { key: 'DICE_P1', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P1 — шанс «1»', description: 'На кожному тесті.', spec: 'ТЗ-02 §3.2' },
   { key: 'DICE_P3', group: 'learner', kind: 'prob', methods: ['dice'], label: 'P3 — шанс «3»', description: 'На кожному тесті. Шанс «5» — решта: 1 − P1 − P3.', spec: 'ТЗ-02 §3.2' },
@@ -301,4 +328,21 @@ export function deckSettings(v: ConstantValues): DeckSettings {
     roundMode: v.ROUND_MODE,
     exitStreak: v.EXIT_STREAK,
   };
+}
+
+/** Base settings for the core engine (TZ-06 §4): shared constants come from the deck group. */
+export function baseSettings(v: ConstantValues): BaseSettings {
+  return {
+    unitsPerLesson: v.UNITS_PER_LESSON,
+    lessonsPerDay: v.LESSONS_PER_DAY,
+    newPerDay: v.NEW_PER_DAY,
+    buttonMap: v.BUTTON_MAP,
+    roundMode: v.ROUND_MODE,
+    exitStreak: v.EXIT_STREAK,
+  };
+}
+
+/** FSRS parameters of the base: standard ones with DESIRED_RETENTION (TZ-06 §4, §8). */
+export function baseFsrsParams(v: ConstantValues): FsrsParams {
+  return { ...DEFAULT_FSRS_PARAMS, desiredRetention: v.DESIRED_RETENTION };
 }

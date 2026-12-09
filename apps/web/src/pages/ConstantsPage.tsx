@@ -218,7 +218,7 @@ function ChancesCard({ values, errors }: { values: ConstantValues; errors: strin
 
 export function ConstantsPage({ values, errors, onChange }: Props) {
   // Page columns; cards in one column are stacked in one grid cell (FSRS spec, 04.12 layout).
-  const columns: (ConstantGroup | 'chances')[][] = [['deck', 'view'], ['learner'], ['chances'], ['run']];
+  const columns: (ConstantGroup | 'chances')[][] = [['deck', 'view'], ['learner'], ['chances'], ['base', 'run']];
   return (
     <div>
       <div className="toolbar">

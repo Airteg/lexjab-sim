@@ -1,9 +1,9 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { RunResult } from '@lexjab/sim';
+import type { JournalEvent } from '@lexjab/sim';
 import { stickyHeight } from '../lib/sticky.ts';
 
-// Map of one deadline-deck run (TZ-05 §12): rows = units in deck order, columns = lessons of days 0 .. deadline − 1.
+// Map of one run (TZ-05 §12, TZ-06 §11): rows = units in deck / base order, columns = lessons of the run's days.
 // Marks: tests by button colour, introductions in their own colour. Restored from the pre-04.12 map (PR #20, #22, #28).
 // Only graded cells become DOM elements ("marks"); the grid and the guides are CSS gradients.
 // Width and height are set separately: `zoom` scales lesson columns only (−/+, Ctrl + wheel);
@@ -43,7 +43,7 @@ const GUIDE = 10;
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
-/** R(deadline) as "0,947". */
+/** R as "0,947". */
 const rText = (r: number) => r.toFixed(3).replace('.', ',');
 
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
@@ -53,11 +53,23 @@ const rowUp = (h: number) => ROW_STEPS.find((s) => s > h) ?? ROW_MAX;
 const labelStep = (px: number, gap = LABEL_GAP) => STEPS.find((s) => s * px >= gap) ?? STEPS[STEPS.length - 1]!;
 const pct = (z: number) => `${Math.round(z * 100)}%`;
 
-export function RunMap({ result }: { result: RunResult }) {
-  const rows = result.report.units.length;
-  const lpd = result.params.values.LESSONS_PER_DAY;
-  // A run stopped at the goal ends on that day (decision 08.12); the map shows days up to it.
-  const days = result.stoppedAtGoal && result.goalReached ? result.goalReached.day + 1 : result.params.values.DEADLINE_DAYS;
+/** What the map draws; the run page builds it for a deck or a base run. */
+export interface MapData {
+  readonly journal: readonly JournalEvent[];
+  /** Units U0 … U(rows − 1). */
+  readonly rows: number;
+  readonly lessonsPerDay: number;
+  /** Days 0 … days − 1. */
+  readonly days: number;
+  /** R shown next to each unit. */
+  readonly unitR: ReadonlyMap<string, number>;
+  /** What that R is, for the legend: "R(дедлайн)" or "R на останній день". */
+  readonly rName: string;
+}
+
+export function RunMap({ data }: { data: MapData }) {
+  const { rows, days, journal, unitR, rName } = data;
+  const lpd = data.lessonsPerDay;
   const cols = days * lpd;
 
   const [zoom, setZoom] = useState(1);
@@ -174,12 +186,10 @@ export function RunMap({ result }: { result: RunResult }) {
     setDragging(false);
   };
 
-  const rDeadline = new Map(result.report.units.map((u) => [u.itemId, u.rDeadline]));
-
   const marks = [];
-  for (const e of result.journal) {
+  for (const e of journal) {
     const c = e.day * lpd + (e.lesson - 1);
-    const r = Number(e.itemId.slice(1)); // unit ids are U0, U1, … in deck order
+    const r = Number(e.itemId.slice(1)); // unit ids are U0, U1, … in deck / base order
     const what = e.type === 'intro' ? 'ознайомлення' : `«${e.button}»${e.s !== null ? `, D ${e.d}, S ${e.s}` : ''}`;
     marks.push(
       <div
@@ -210,7 +220,7 @@ export function RunMap({ result }: { result: RunResult }) {
     unitLabels.push(
       <div key={id} className={`map-unit${unitStep > 1 ? ' thin' : ''}`} style={{ '--r': r } as Vars}>
         <span>{id}</span>
-        {unitStep === 1 && <span className="ef">{rText(rDeadline.get(id) ?? 0)}</span>}
+        {unitStep === 1 && <span className="ef">{rText(unitR.get(id) ?? 0)}</span>}
       </div>,
     );
     // Thinned-out labels do not cover their row: a tick at the axis edge marks the row they name.
@@ -233,7 +243,7 @@ export function RunMap({ result }: { result: RunResult }) {
 
   return (
     <div ref={section} className="map-section">
-      <MapLegend />
+      <MapLegend rName={rName} />
       <div className="map-tools">
         <span className="map-axis-name">Ширина</span>
         <button onClick={() => zoomTo(zoom / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} title="Вужче (Ctrl + коліщатко)">
@@ -261,7 +271,7 @@ export function RunMap({ result }: { result: RunResult }) {
         </button>
         <button onClick={fit}>Вмістити</button>
         <span className="muted">
-          Тягни мишею, щоб рухати карту. Підписи: юніти — {unitStep === 1 ? 'усі, з R(дедлайн)' : `кожен ${unitStep}-й`}, дні —{' '}
+          Тягни мишею, щоб рухати карту. Підписи: юніти — {unitStep === 1 ? `усі, з ${rName}` : `кожен ${unitStep}-й`}, дні —{' '}
           {dayStep === 1 ? 'усі' : `кожен ${dayStep}-й`}.
         </span>
       </div>
@@ -287,13 +297,13 @@ export function RunMap({ result }: { result: RunResult }) {
   );
 }
 
-function MapLegend() {
+function MapLegend({ rName }: { rName: string }) {
   return (
     <div className="legend">
       <span className="swatch m1" /> «1» Ще раз <span className="swatch m3" /> «3» Повторити <span className="swatch m5" /> «5» Добре
       <span className="swatch intro" /> ознайомлення
       <span>
-        · сірі лінії — межі днів і кожен {GUIDE}-й юніт; R — R(дедлайн) юніта; підказка на риску — юніт, день, урок, кнопка, D і S
+        · сірі лінії — межі днів і кожен {GUIDE}-й юніт; R — {rName} юніта; підказка на риску — юніт, день, урок, кнопка, D і S
       </span>
     </div>
   );

@@ -1,10 +1,15 @@
-import { BUTTON_MAP_OPTIONS, DEFAULT_VALUES, LEARNER_METHODS, REGISTRY, ROUND_MODE_OPTIONS, SPLIT_OPTIONS, isRelevant } from '@lexjab/sim';
+import { DEFAULT_VALUES, REGISTRY, isRelevant } from '@lexjab/sim';
 import type { ConstantKey, ConstantValues } from '@lexjab/sim';
 
 export function valueText(v: ConstantValues[ConstantKey]): string {
   if (typeof v === 'number') return String(v).replace('.', ',');
-  // String constants are choices (learner method, success split, buttons, round): show their Ukrainian names.
-  return [...LEARNER_METHODS, ...SPLIT_OPTIONS, ...BUTTON_MAP_OPTIONS, ...ROUND_MODE_OPTIONS].find((m) => m.id === v)?.label ?? String(v);
+  // String constants are choices: show the Ukrainian name from the registry options.
+  for (const d of REGISTRY) {
+    if (d.kind !== 'choice' && d.kind !== 'method') continue;
+    const o = (d.options as readonly { id: string; label: string }[]).find((x) => x.id === v);
+    if (o) return o.label;
+  }
+  return String(v);
 }
 
 export function isChanged(key: ConstantKey, values: ConstantValues): boolean {
