@@ -272,3 +272,11 @@ nav .panel-toggle { border-bottom: 2px solid transparent; margin-inline-end: 0.3
 .panel-tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.5em 0.7em; color: var(--muted); }
 .panel-tabs button.active { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
 .panel-badge { display: inline-block; margin-inline-start: 0.4em; min-inline-size: 1.4em; padding: 0 0.35em; border-radius: 999px; font-size: 0.8em; line-height: 1.4; text-align: center; font-weight: 600; background: var(--accent); color: var(--bg); }
+
+/* Collapsible «Параметри моделі» inside «Шанси оцінок» (ConstantsPage.tsx). */
+.model-params { border-block: 1px solid var(--line); margin-block: 0.3em 0.6em; }
+.collapse-head { display: flex; align-items: center; gap: 0.4em; inline-size: 100%; padding: 0.5em 0; border: none; border-radius: 0; background: none; font-weight: 600; text-align: start; }
+.collapse-head:hover { color: var(--accent); }
+.collapse-head .chevron { transition: transform 0.15s ease; transform: rotate(-90deg); }
+.collapse-head[aria-expanded='true'] .chevron { transform: none; }
+.model-params .field:last-child { border-bottom: none; }
