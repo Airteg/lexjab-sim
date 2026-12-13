@@ -280,3 +280,6 @@ nav .panel-toggle { border-bottom: 2px solid transparent; margin-inline-end: 0.3
 .collapse-head .chevron { transition: transform 0.15s ease; transform: rotate(-90deg); }
 .collapse-head[aria-expanded='true'] .chevron { transform: none; }
 .model-params .field:last-child { border-bottom: none; }
+
+/* Selected learner profile: same look as the selected Колода / База switch (.seg button.on). */
+.profile-row button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); font-weight: 600; }

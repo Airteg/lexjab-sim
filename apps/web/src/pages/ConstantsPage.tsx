@@ -250,29 +250,39 @@ function ChancesCard({ values, errors, onChange }: { values: ConstantValues; err
   );
 }
 
-/** «Профіль» buttons of the selected learner model; nothing for models without profiles. */
+/**
+ * «Профіль» buttons of the selected learner model; nothing for models without profiles.
+ * The button whose values match the current parameters is highlighted (Vitaliy, 13.12);
+ * after a manual parameter change no profile matches and none is highlighted.
+ */
 function ProfileRow({ values, onChange }: { values: ConstantValues; onChange: (v: ConstantValues) => void }) {
+  const button = (label: string, on: boolean, apply: ConstantValues) => (
+    <button key={label} className={on ? 'on' : ''} aria-pressed={on} onClick={() => onChange(apply)}>
+      {label}
+    </button>
+  );
   if (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') {
     return (
-      <div className="toolbar">
+      <div className="toolbar profile-row">
         Профіль:
-        {Object.values(EXP2_PROFILES).map((p) => (
-          <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
-            {p.label}
-          </button>
-        ))}
+        {Object.values(EXP2_PROFILES).map((p) =>
+          button(p.label, values.C1 === p.c1 && values.D1 === p.d1 && values.E1 === p.e1, { ...values, C1: p.c1, D1: p.d1, E1: p.e1 }),
+        )}
       </div>
     );
   }
   if (values.LEARNER_METHOD === 'rLearner') {
     return (
-      <div className="toolbar">
+      <div className="toolbar profile-row">
         Профіль:
-        {Object.values(R_PROFILES).map((p) => (
-          <button key={p.label} onClick={() => onChange({ ...values, MEM_P_FIRST: p.pFirst, MEM_S_MULT: p.sMult, MEM_SHARE5: p.share5 })}>
-            {p.label}
-          </button>
-        ))}
+        {Object.values(R_PROFILES).map((p) =>
+          button(p.label, values.MEM_P_FIRST === p.pFirst && values.MEM_S_MULT === p.sMult && values.MEM_SHARE5 === p.share5, {
+            ...values,
+            MEM_P_FIRST: p.pFirst,
+            MEM_S_MULT: p.sMult,
+            MEM_SHARE5: p.share5,
+          }),
+        )}
       </div>
     );
   }
