@@ -38,3 +38,14 @@ export function loadPanelTab(): PanelTab {
 export function savePanelTab(tab: PanelTab): void {
   write(TAB_KEY, tab);
 }
+
+// «Параметри моделі» block in «Шанси оцінок»: expanded unless the user collapsed it.
+const PARAMS_KEY = 'lexjab-sim/model-params-open';
+
+export function loadParamsOpen(): boolean {
+  return read(PARAMS_KEY) !== '0';
+}
+
+export function saveParamsOpen(open: boolean): void {
+  write(PARAMS_KEY, open ? '1' : '0');
+}

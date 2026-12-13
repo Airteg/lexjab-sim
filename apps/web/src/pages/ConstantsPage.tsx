@@ -12,12 +12,12 @@ import {
   learnerSpec,
 } from '@lexjab/sim';
 import type { ConstantDef, ConstantGroup, ConstantValues } from '@lexjab/sim';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChanceTable } from '../components/ChanceTable.tsx';
 import { InfoButton, Paragraphs, specUrl } from '../components/InfoButton.tsx';
 import { isChanged, valueText } from '../lib/deviation.ts';
-import { loadPanelTab, savePanelTab } from '../lib/sidebar.ts';
+import { loadPanelTab, loadParamsOpen, savePanelTab, saveParamsOpen } from '../lib/sidebar.ts';
 import type { PanelTab } from '../lib/sidebar.ts';
 import { parseNumber } from '../lib/format.ts';
 
@@ -199,7 +199,23 @@ function GroupInfoButton({ group }: { group: ConstantGroup }) {
 }
 
 /** «Шанси оцінок» card: chances of «1» / «3» / «5» for the current learner parameters (TZ-02 §3). */
-function ChancesCard({ values, errors }: { values: ConstantValues; errors: string[] }) {
+/** Parameters of the selected learner model (C1, D1, E1, …): every learner constant except the model list. */
+function modelParams(values: ConstantValues): ConstantDef[] {
+  return REGISTRY.filter((d) => d.group === 'learner' && d.key !== 'LEARNER_METHOD' && isRelevant(d, values));
+}
+
+/**
+ * «Шанси оцінок» card: the model parameters in a collapsible block, then the chance table under them,
+ * so a parameter change and its effect on the chances are seen together (Vitaliy, 13.12).
+ */
+function ChancesCard({ values, errors, onChange }: { values: ConstantValues; errors: string[]; onChange: (v: ConstantValues) => void }) {
+  const [open, setOpen] = useState<boolean>(loadParamsOpen);
+  const params = modelParams(values);
+  const changed = params.filter((d) => isChanged(d.key, values)).length;
+  const toggle = () => {
+    setOpen(!open);
+    saveParamsOpen(!open);
+  };
   return (
     <section className="group">
       <h2>
@@ -213,9 +229,54 @@ function ChancesCard({ values, errors }: { values: ConstantValues; errors: strin
         </InfoButton>
       </h2>
       <p className="muted chance-model">{LEARNER_METHODS.find((m) => m.id === values.LEARNER_METHOD)?.label}</p>
+      {params.length > 0 && (
+        <div className="model-params">
+          <button type="button" className="collapse-head" aria-expanded={open} onClick={toggle}>
+            <svg className="chevron" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+            Параметри моделі
+            {!open && changed > 0 && (
+              <span className="panel-badge" title="Змінено відносно норми">
+                {changed}
+              </span>
+            )}
+          </button>
+          {open && params.map((d) => <Field key={d.key} def={d} values={values} onChange={onChange} />)}
+        </div>
+      )}
       {errors.length === 0 ? <ChanceTable learner={learnerSpec(values)} /> : <p className="muted">Виправ помилки вище.</p>}
     </section>
   );
+}
+
+/** «Профіль» buttons of the selected learner model; nothing for models without profiles. */
+function ProfileRow({ values, onChange }: { values: ConstantValues; onChange: (v: ConstantValues) => void }) {
+  if (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') {
+    return (
+      <div className="toolbar">
+        Профіль:
+        {Object.values(EXP2_PROFILES).map((p) => (
+          <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (values.LEARNER_METHOD === 'rLearner') {
+    return (
+      <div className="toolbar">
+        Профіль:
+        {Object.values(R_PROFILES).map((p) => (
+          <button key={p.label} onClick={() => onChange({ ...values, MEM_P_FIRST: p.pFirst, MEM_S_MULT: p.sMult, MEM_SHARE5: p.share5 })}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return null;
 }
 
 /** Tabs of the constants panel (Vitaliy, 09.12): groups stacked in one column inside a tab. */
@@ -270,37 +331,19 @@ export function ConstantsPage({ values, errors, onChange }: Props) {
           <div key={col.join('+')} className="group-col">
             {col.map((g) =>
               g === 'chances' ? (
-                <ChancesCard key={g} values={values} errors={errors} />
+                <ChancesCard key={g} values={values} errors={errors} onChange={onChange} />
               ) : (
                 <section key={g} className="group">
                   <h2>
                     {GROUP_LABELS[g]} <GroupInfoButton group={g} />
                   </h2>
-                  {g === 'learner' && (values.LEARNER_METHOD === 'exp2' || values.LEARNER_METHOD === 'forget') && (
-                    <div className="toolbar">
-                      Профіль:
-                      {Object.values(EXP2_PROFILES).map((p) => (
-                        <button key={p.label} onClick={() => onChange({ ...values, C1: p.c1, D1: p.d1, E1: p.e1 })}>
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {g === 'learner' && values.LEARNER_METHOD === 'rLearner' && (
-                    <div className="toolbar">
-                      Профіль:
-                      {Object.values(R_PROFILES).map((p) => (
-                        <button
-                          key={p.label}
-                          onClick={() => onChange({ ...values, MEM_P_FIRST: p.pFirst, MEM_S_MULT: p.sMult, MEM_SHARE5: p.share5 })}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {REGISTRY.filter((d) => d.group === g && isRelevant(d, values)).map((d) => (
-                    <Field key={d.key} def={d} values={values} onChange={onChange} />
+                  {/* The learner card keeps only the model list; its parameters live in «Шанси оцінок». */}
+                  {REGISTRY.filter((d) => d.group === g && isRelevant(d, values) && (g !== 'learner' || d.key === 'LEARNER_METHOD')).map((d) => (
+                    <Fragment key={d.key}>
+                      <Field def={d} values={values} onChange={onChange} />
+                      {/* Profiles right under the model list, so the list never moves (Vitaliy, 13.12). */}
+                      {d.key === 'LEARNER_METHOD' && <ProfileRow values={values} onChange={onChange} />}
+                    </Fragment>
                   ))}
                 </section>
               ),
