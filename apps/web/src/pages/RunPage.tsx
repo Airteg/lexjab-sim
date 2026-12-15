@@ -35,12 +35,13 @@ function DeckSummary({ result }: { result: RunResult }) {
   const learner = LEARNER_METHODS.find((m) => m.id === v.LEARNER_METHOD)?.label;
   const buttons = BUTTON_MAP_OPTIONS.find((o) => o.id === v.BUTTON_MAP)?.label;
   const tests = result.journal.filter((e) => e.type === 'test').length;
+  const repeats = result.journal.filter((e) => e.sameDay).length;
   return (
     <div className="run-summary">
       <p className="muted">
         Зерно {result.params.seed} · алгоритм {result.params.algorithmVersion} · симулятор {result.params.simVersion} · модель «{learner}» ·{' '}
         {n} юнітів · дедлайн {v.DEADLINE_DAYS} дн. · {v.LESSONS_PER_DAY} уроків × {v.UNITS_PER_LESSON} місць · кнопки {buttons} · раунд{' '}
-        {ROUND_LABEL[v.ROUND_MODE]} · тестів {tests}
+        {ROUND_LABEL[v.ROUND_MODE]} · тестів {tests}, з них повторів дня {repeats}
       </p>
       <p className="run-result">
         Готових на дедлайні: <b>{report.readyCount}</b> з {n} ({pct.format(report.readyShare * 100)}%) · мета {v.DECK_GOAL}%:{' '}
@@ -56,10 +57,15 @@ function DeckSummary({ result }: { result: RunResult }) {
           <>Мета не досягнута до дедлайну</>
         )}
       </p>
+      {result.controlMissed !== null && result.controlMissed > 0 && (
+        <p className="run-result">
+          Без тесту в останній день уроків: <b className="bad">{result.controlMissed}</b> юнітів
+        </p>
+      )}
       {t && (
         <p className="run-result">
-          Справді готових (пам'ять R-учня): <b>{t.readyCount}</b> з {n} · планувальник вважає готовими, а пам'ять — ні: <b>{t.plannerOnly}</b> ·
-          навпаки: <b>{t.memoryOnly}</b>
+          Справді готових (пам'ять R-учня, {v.DEADLINE_DAY_LESSONS === 'all' ? 'о 20:00 дня дедлайну' : 'о 10:00 дня дедлайну'}): <b>{t.readyCount}</b> з {n} ·
+          планувальник вважає готовими, а пам'ять — ні: <b>{t.plannerOnly}</b> · навпаки: <b>{t.memoryOnly}</b>
         </p>
       )}
     </div>
@@ -149,7 +155,8 @@ function mapData(result: AnyRunResult): MapData {
     rows: result.report.units.length,
     lessonsPerDay: v.LESSONS_PER_DAY,
     // A run stopped at the goal ends on that day (decision 08.12); the map shows days up to it.
-    days: result.stoppedAtGoal && result.goalReached ? result.goalReached.day + 1 : v.DEADLINE_DAYS,
+    // With lessons on the deadline day (TZ-05 §3) the map has one more day.
+    days: result.stoppedAtGoal && result.goalReached ? result.goalReached.day + 1 : v.DEADLINE_DAYS + (v.DEADLINE_DAY_LESSONS === 'all' ? 1 : 0),
     unitR: new Map(result.report.units.map((u) => [u.itemId, u.rDeadline])),
     rName: 'R(дедлайн)',
   };

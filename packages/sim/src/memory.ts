@@ -111,6 +111,16 @@ export function memoryRetrievability(
   return fsrsCurve(u.k * u.fsrs.s, t);
 }
 
+/** R of the unit at a moment given in days (day + hour / 24), e.g. after the last lesson of a day (TZ-05 §10). */
+export function memoryRetrievabilityAtDays(state: MemoryState, unitId: string, atDays: number, p: RLearnerParams, s: DaySchedule): number {
+  const u = unitOf(state, unitId);
+  const last = u.fsrs.lastReview;
+  if (u.fsrs.s === null || last === null) return 1 - p.pFirst;
+  const t = atDays - momentInDays(last, s);
+  if (t < 0) throw new MemoryError('Check moment is earlier than the last test of the unit');
+  return fsrsCurve(u.k * u.fsrs.s, t);
+}
+
 /** Grade from R and one random number x (TZ-04 §5). */
 export function gradeFromR(r: number, x: number, p: RLearnerParams): Grade {
   if (x < 1 - r) return 1;

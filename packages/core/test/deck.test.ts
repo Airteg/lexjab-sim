@@ -6,9 +6,17 @@ import {
   applyGrade,
   createDeck,
   deckReport,
+  isReady,
+  lastLessonDay,
   nextLesson,
 } from '../src/index.ts';
 import type { Deck, DeckSettings, DeckUnit, Grade } from '../src/index.ts';
+
+/**
+ * Rules of algorithm 0.7.0: the 15.12 switches off (TZ-05 §13: examples 1–4 and the older rule tests run with them).
+ * New rules of 0.8.0 are tested separately with the norm.
+ */
+const LEGACY: DeckSettings = { ...DEFAULT_DECK_SETTINGS, sameDayFsrs: true, finalCheck: false, deadlineDayLessons: 'none', readyDays: 0 };
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `U${i}`);
 const unit = (deck: Deck, id: string) => deck.units.find((u) => u.itemId === id) as DeckUnit;
@@ -24,7 +32,7 @@ interface LessonLog {
 
 /** Runs a whole deck to the deadline (like TZ-05 §11 without a learner model) and logs every lesson. */
 function play(n: number, settings: Partial<DeckSettings>, script: Script): { deck: Deck; log: LessonLog[] } {
-  let deck = createDeck(ids(n), { ...DEFAULT_DECK_SETTINGS, ...settings });
+  let deck = createDeck(ids(n), { ...LEGACY, ...settings });
   const log: LessonLog[] = [];
   for (let day = 0; day < deck.settings.deadlineDays; day++) {
     for (let lesson = 1; lesson <= deck.settings.lessonsPerDay; lesson++) {
@@ -66,6 +74,10 @@ describe('TZ-05 §4 constants', () => {
       buttonMap: 'hard',
       roundMode: 'a',
       exitStreak: 2,
+      sameDayFsrs: false,
+      finalCheck: true,
+      deadlineDayLessons: 'all',
+      readyDays: 1,
     });
   });
 });
@@ -164,7 +176,7 @@ describe('TZ-05 §13 control examples', () => {
 
     it('б, в: state at the round exit (U1 — д0 у3, U0 — д0 у5)', () => {
       const atExit = (roundMode: DeckSettings['roundMode']) => {
-        let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, ...settings, roundMode });
+        let deck = createDeck(ids(2), { ...LEGACY, ...settings, roundMode });
         const out: Record<string, [string, number | null, number | null]> = {};
         for (let lesson = 1; lesson <= 5; lesson++) {
           deck = nextLesson(deck, { day: 0, lesson });
@@ -203,7 +215,7 @@ describe('TZ-05 §13 control examples', () => {
 
 describe('TZ-05 §7 lesson composition', () => {
   it('new units come first and take slots; never tested in the lesson of their introduction', () => {
-    let deck = createDeck(ids(5), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 3, newPerDay: 3 });
+    let deck = createDeck(ids(5), { ...LEGACY, unitsPerLesson: 2, lessonsPerDay: 5, deadlineDays: 3, newPerDay: 3 });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
     expect(deck.introItems).toEqual(['U0', 'U1']);
     expect(deck.lessonItems).toEqual([]);
@@ -219,7 +231,7 @@ describe('TZ-05 §7 lesson composition', () => {
 
   it('same-day repeats fill slots only after every other candidate', () => {
     // 1 unit, 1 slot: after the round exit the unit is tested again the same day instead of an empty slot.
-    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 5, deadlineDays: 2 });
+    let deck = createDeck(['U0'], { ...LEGACY, unitsPerLesson: 1, lessonsPerDay: 5, deadlineDays: 2 });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
     for (let lesson = 2; lesson <= 5; lesson++) {
       deck = nextLesson(deck, { day: 0, lesson });
@@ -238,7 +250,7 @@ describe('TZ-05 §7 lesson composition', () => {
   });
 
   it('NEW_MIN_DAYS: no new units when fewer days are left', () => {
-    let deck = createDeck(ids(4), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 3, newMinDays: 3 });
+    let deck = createDeck(ids(4), { ...LEGACY, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 3, newMinDays: 3 });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
     expect(deck.introItems).toEqual(['U0', 'U1']); // 3 days left
     deck = nextLesson(deck, { day: 1, lesson: 1 });
@@ -251,7 +263,7 @@ describe('TZ-05 §7 lesson composition', () => {
   });
 
   it('lesson moments: range and order', () => {
-    const deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, lessonsPerDay: 2, deadlineDays: 2 });
+    const deck = createDeck(ids(2), { ...LEGACY, lessonsPerDay: 2, deadlineDays: 2 });
     expect(codeOf(() => nextLesson(deck, { day: 2, lesson: 1 }))).toBe('INVALID_MOMENT');
     expect(codeOf(() => nextLesson(deck, { day: 0, lesson: 0 }))).toBe('INVALID_MOMENT');
     expect(codeOf(() => nextLesson(deck, { day: 0, lesson: 3 }))).toBe('INVALID_MOMENT');
@@ -263,7 +275,7 @@ describe('TZ-05 §7 lesson composition', () => {
 
 describe('TZ-05 §6 buttons and rounds', () => {
   const lesson2 = (settings: Partial<DeckSettings>) => {
-    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 5, deadlineDays: 3, ...settings });
+    let deck = createDeck(['U0'], { ...LEGACY, unitsPerLesson: 1, lessonsPerDay: 5, deadlineDays: 3, ...settings });
     deck = nextLesson(deck, { day: 0, lesson: 1 });
     return nextLesson(deck, { day: 0, lesson: 2 });
   };
@@ -300,7 +312,7 @@ describe('TZ-05 §6 buttons and rounds', () => {
   it('variants б, в: round presses only go to the journal', () => {
     for (const roundMode of ['b', 'c'] as const) {
       const deck = applyGrade(lesson2({ roundMode }), 'U0', 1);
-      expect(deck.lastApplied).toEqual({ itemId: 'U0', button: 1, rating: null });
+      expect(deck.lastApplied).toEqual({ itemId: 'U0', button: 1, rating: null, sameDay: false });
       expect(unit(deck, 'U0').fsrs.s).toBeNull();
       expect(unit(deck, 'U0').roundFails).toBe(1);
     }
@@ -329,7 +341,7 @@ describe('TZ-05 §6 buttons and rounds', () => {
 
   it('variants б, в: the «1» outside a round is a normal review', () => {
     for (const roundMode of ['b', 'c'] as const) {
-      let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 3, deadlineDays: 3, roundMode });
+      let deck = createDeck(['U0'], { ...LEGACY, unitsPerLesson: 1, lessonsPerDay: 3, deadlineDays: 3, roundMode });
       deck = nextLesson(deck, { day: 0, lesson: 1 });
       deck = applyGrade(nextLesson(deck, { day: 0, lesson: 2 }), 'U0', 5);
       deck = applyGrade(nextLesson(deck, { day: 0, lesson: 3 }), 'U0', 5);
@@ -345,7 +357,7 @@ describe('TZ-05 §6 buttons and rounds', () => {
 
 describe('TZ-05 §9 errors', () => {
   it('button, unit not in lesson, grading twice', () => {
-    let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2, newPerDay: 1 });
+    let deck = createDeck(ids(2), { ...LEGACY, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2, newPerDay: 1 });
     expect(codeOf(() => applyGrade(deck, 'U0', 5))).toBe('NOT_IN_LESSON');
     deck = nextLesson(nextLesson(deck, { day: 0, lesson: 1 }), { day: 0, lesson: 2 });
     expect(deck.lessonItems).toEqual(['U0']);
@@ -358,12 +370,12 @@ describe('TZ-05 §9 errors', () => {
   it('deck settings', () => {
     expect(codeOf(() => createDeck([]))).toBe('INVALID_DECK');
     expect(codeOf(() => createDeck(['U0', 'U0']))).toBe('INVALID_DECK');
-    expect(codeOf(() => createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, deckGoal: 70 }))).toBe('INVALID_DECK');
-    expect(codeOf(() => createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, newPerDay: 9 }))).toBe('INVALID_DECK');
+    expect(codeOf(() => createDeck(['U0'], { ...LEGACY, deckGoal: 70 }))).toBe('INVALID_DECK');
+    expect(codeOf(() => createDeck(['U0'], { ...LEGACY, newPerDay: 9 }))).toBe('INVALID_DECK');
   });
 
   it('operations do not mutate the input deck', () => {
-    const deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 2 });
+    const deck = createDeck(ids(2), { ...LEGACY, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 2 });
     const snap = JSON.stringify(deck);
     const d1 = nextLesson(deck, { day: 0, lesson: 1 });
     expect(JSON.stringify(deck)).toBe(snap);
@@ -371,5 +383,162 @@ describe('TZ-05 §9 errors', () => {
     const d2 = nextLesson(d1, { day: 0, lesson: 2 });
     applyGrade(d2, 'U0', 5);
     expect(JSON.stringify(d1)).toBe(snap1);
+  });
+});
+
+/** Like play(), with the 0.8.0 norm and lessons up to the last lesson day; the script also sees the moment. */
+type MomentScript = (itemId: string, day: number, lesson: number) => Grade;
+function play8(n: number, settings: Partial<DeckSettings>, script: MomentScript): { deck: Deck; log: LessonLog[] } {
+  let deck = createDeck(ids(n), { ...DEFAULT_DECK_SETTINGS, ...settings });
+  const log: LessonLog[] = [];
+  for (let day = 0; day <= lastLessonDay(deck.settings); day++) {
+    for (let lesson = 1; lesson <= deck.settings.lessonsPerDay; lesson++) {
+      deck = nextLesson(deck, { day, lesson });
+      const tests: string[] = [];
+      for (const id of deck.lessonItems) {
+        const b = script(id, day, lesson);
+        deck = applyGrade(deck, id, b);
+        tests.push(`${id} ${b}${deck.lastApplied?.sameDay ? '*' : ''}`);
+      }
+      log.push({ at: `д${day} у${lesson}`, intro: deck.introItems.join(' ') || '—', tests: tests.join(', ') || '—' });
+    }
+  }
+  return { deck, log };
+}
+
+describe('TZ-05 0.8.0 control examples (decision 15.12)', () => {
+  it('example 5: same-day repeats reach the queue, not D and S', () => {
+    // 2 units; 2 slots; 3 lessons a day; deadline 2 (lessons on days 0, 1, 2). U1: «1» at д0 у3, the rest «5». * = повтор дня.
+    let u1Tests = 0;
+    const { deck, log } = play8(2, { unitsPerLesson: 2, lessonsPerDay: 3, deadlineDays: 2 }, (id) => {
+      if (id !== 'U1') return 5;
+      u1Tests++;
+      return u1Tests === 2 ? 1 : 5;
+    });
+    expect(log).toEqual([
+      row('д0 у1', 'U0 U1', '—'),
+      row('д0 у2', '—', 'U0 5, U1 5'),
+      row('д0 у3', '—', 'U0 5*, U1 1*'),
+      row('д1 у1', '—', 'U1 5, U0 5'),
+      row('д1 у2', '—', 'U1 5*, U0 5*'),
+      row('д1 у3', '—', 'U0 5*, U1 5*'),
+      row('д2 у1', '—', 'U0 5, U1 5'),
+      row('д2 у2', '—', 'U0 5*, U1 5*'),
+      row('д2 у3', '—', 'U0 5*, U1 5*'),
+    ]);
+    for (const id of ['U0', 'U1']) {
+      expect(unit(deck, id).fsrs.s).toBe(26.8227);
+      expect(unit(deck, id).fsrs.d).toBe(1);
+      expect(unit(deck, id).successDays).toBe(2);
+    }
+    expect(deckReport(deck).readyCount).toBe(2);
+  });
+
+  it('example 5: the repeat «1» moves the shadow state only', () => {
+    let deck = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 3, deadlineDays: 2 });
+    deck = nextLesson(deck, { day: 0, lesson: 1 });
+    deck = nextLesson(deck, { day: 0, lesson: 2 });
+    deck = applyGrade(applyGrade(deck, 'U0', 5), 'U1', 5);
+    deck = nextLesson(deck, { day: 0, lesson: 3 });
+    deck = applyGrade(applyGrade(deck, 'U0', 5), 'U1', 1);
+    expect(deck.lastApplied).toEqual({ itemId: 'U1', button: 1, rating: null, sameDay: true });
+    expect([unit(deck, 'U0').fsrs.s, unit(deck, 'U0').queueFsrs.s]).toEqual([8.2956, 13.0461]);
+    expect([unit(deck, 'U1').fsrs.s, unit(deck, 'U1').queueFsrs.s]).toEqual([8.2956, 2.5625]);
+    expect(unit(deck, 'U1').inRound).toBe(true);
+    // A new day resets the shadow state to the scheduler state. U1 goes first only because it is still in its round.
+    deck = nextLesson(deck, { day: 1, lesson: 1 });
+    expect(deck.units.map((u) => u.queueFsrs)).toEqual(deck.units.map((u) => u.fsrs));
+    expect(deck.lessonItems).toEqual(['U1', 'U0']);
+  });
+
+  it('example 6: control day — every unit gets a test before repeats', () => {
+    // 3 units; 1 slot; 3 lessons a day; deadline 3 (lessons on days 0–3). U0: «1» at д3 у1, the rest «5».
+    const script: MomentScript = (id, day, lesson) => (id === 'U0' && day === 3 && lesson === 1 ? 1 : 5);
+    const settings = { unitsPerLesson: 1, lessonsPerDay: 3, deadlineDays: 3 };
+    const on = play8(3, settings, script);
+    expect(on.log.slice(9)).toEqual([row('д3 у1', '—', 'U0 1'), row('д3 у2', '—', 'U1 5'), row('д3 у3', '—', 'U2 5')]);
+    expect(on.log.slice(3, 9).map((l) => l.tests)).toEqual(['U0 5', 'U1 5', 'U2 5', 'U0 5', 'U1 5', 'U2 5']);
+    expect(unit(on.deck, 'U0').fsrs).toMatchObject({ s: 1.7577, d: 7.027 });
+    expect(unit(on.deck, 'U0').inRound).toBe(true);
+    expect([unit(on.deck, 'U1').fsrs.s, unit(on.deck, 'U1').successDays]).toEqual([26.8227, 3]);
+
+    const off = play8(3, { ...settings, finalCheck: false }, script);
+    expect(off.log.slice(9)).toEqual([row('д3 у1', '—', 'U0 1'), row('д3 у2', '—', 'U0 5*'), row('д3 у3', '—', 'U0 5*')]);
+    expect(unit(off.deck, 'U1').fsrs.s).toBe(18.0149);
+  });
+});
+
+describe('TZ-05 0.8.0 rules', () => {
+  it('SAME_DAY_FSRS = так: every press reaches D and S, the shadow state follows', () => {
+    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, sameDayFsrs: true, unitsPerLesson: 1, lessonsPerDay: 3, deadlineDays: 2 });
+    deck = nextLesson(deck, { day: 0, lesson: 1 });
+    deck = applyGrade(nextLesson(deck, { day: 0, lesson: 2 }), 'U0', 5);
+    deck = applyGrade(nextLesson(deck, { day: 0, lesson: 3 }), 'U0', 5);
+    expect(deck.lastApplied).toEqual({ itemId: 'U0', button: 5, rating: 4, sameDay: true });
+    expect(unit(deck, 'U0').fsrs.s).toBe(13.0461);
+    expect(unit(deck, 'U0').queueFsrs).toBe(unit(deck, 'U0').fsrs);
+  });
+
+  it('variants б, в: the round summary on exit reaches D and S even on a repeat', () => {
+    for (const roundMode of ['b', 'c'] as const) {
+      let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, roundMode, unitsPerLesson: 1, lessonsPerDay: 3, deadlineDays: 2 });
+      deck = nextLesson(deck, { day: 0, lesson: 1 });
+      deck = applyGrade(nextLesson(deck, { day: 0, lesson: 2 }), 'U0', 5);
+      deck = applyGrade(nextLesson(deck, { day: 0, lesson: 3 }), 'U0', 5);
+      expect(deck.lastApplied).toEqual({ itemId: 'U0', button: 5, rating: 3, sameDay: true });
+      expect(unit(deck, 'U0').fsrs.s).toBe(2.3065);
+      expect(unit(deck, 'U0').queueFsrs.s).toBe(2.3065);
+    }
+  });
+
+  it('READY_DAYS: success days count first tests of a day after the introduction day', () => {
+    // Introduced д0 у1; «5» д0 у2 (introduction day: not counted), «1» д1 у1 (fail: not counted),
+    // «5» д1 у2 (repeat: not counted), «5» д2 у1 (counted).
+    const buttons: Grade[] = [5, 1, 5, 5];
+    let i = 0;
+    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2 });
+    const days: number[] = [];
+    for (let day = 0; day <= 2; day++) {
+      for (let lesson = 1; lesson <= 2; lesson++) {
+        deck = nextLesson(deck, { day, lesson });
+        if (deck.lessonItems.length > 0 && i < buttons.length) {
+          deck = applyGrade(deck, 'U0', buttons[i++] as Grade);
+          days.push(unit(deck, 'U0').successDays);
+        }
+      }
+    }
+    expect(days).toEqual([0, 0, 0, 1]);
+  });
+
+  it('READY_DAYS: R(deadline) alone is not enough', () => {
+    let deck = createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 1, lessonsPerDay: 2, deadlineDays: 2 });
+    deck = nextLesson(deck, { day: 0, lesson: 1 });
+    deck = applyGrade(nextLesson(deck, { day: 0, lesson: 2 }), 'U0', 5);
+    expect(deckReport(deck).units[0]).toMatchObject({ rDeadline: 0.9678, successDays: 0, ready: false });
+    expect(isReady(deck, unit(deck, 'U0'))).toBe(false);
+    expect(deckReport({ ...deck, settings: { ...deck.settings, readyDays: 0 } }).units[0]?.ready).toBe(true);
+  });
+
+  it('DEADLINE_DAY_LESSONS: lessons on the deadline day; none in its last lesson are new', () => {
+    const all = createDeck(ids(9), { ...DEFAULT_DECK_SETTINGS, unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 1, newPerDay: 8 });
+    expect(lastLessonDay(all.settings)).toBe(1);
+    let deck = nextLesson(nextLesson(all, { day: 0, lesson: 1 }), { day: 0, lesson: 2 });
+    deck = nextLesson(deck, { day: 1, lesson: 1 });
+    expect(deck.introItems).toEqual(['U4', 'U5']);
+    deck = nextLesson(deck, { day: 1, lesson: 2 });
+    expect(deck.introItems).toEqual([]);
+    expect(codeOf(() => nextLesson(deck, { day: 2, lesson: 1 }))).toBe('INVALID_MOMENT');
+    const none = createDeck(ids(2), { ...DEFAULT_DECK_SETTINGS, lessonsPerDay: 2, deadlineDays: 1, deadlineDayLessons: 'none' });
+    expect(lastLessonDay(none.settings)).toBe(0);
+    expect(codeOf(() => nextLesson(none, { day: 1, lesson: 1 }))).toBe('INVALID_MOMENT');
+  });
+
+  it('invalid new settings', () => {
+    const bad = (s: Partial<DeckSettings>) => codeOf(() => createDeck(['U0'], { ...DEFAULT_DECK_SETTINGS, ...s } as DeckSettings));
+    expect(bad({ readyDays: -1 })).toBe('INVALID_DECK');
+    expect(bad({ readyDays: 1.5 })).toBe('INVALID_DECK');
+    expect(bad({ deadlineDayLessons: 'some' as never })).toBe('INVALID_DECK');
+    expect(bad({ sameDayFsrs: 'no' as never })).toBe('INVALID_DECK');
+    expect(bad({ finalCheck: 1 as never })).toBe('INVALID_DECK');
   });
 });

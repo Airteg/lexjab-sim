@@ -14,9 +14,9 @@ export function downloadText(filename: string, text: string, mime: string): void
 
 /** Run journal as CSV (TZ-05 §11): one row per event. Decimal point, no thousands separators. */
 export function runJournalCsv(r: AnyRunResult): string {
-  const rows = [['day', 'lesson', 'item_id', 'type', 'button', 'fsrs_rating', 'd', 's', 'rules'].join(',')];
+  const rows = [['day', 'lesson', 'item_id', 'type', 'button', 'fsrs_rating', 'd', 's', 'rules', 'same_day'].join(',')];
   for (const e of r.journal) {
-    rows.push([e.day, e.lesson, e.itemId, e.type, e.button ?? '', e.rating ?? '', e.d ?? '', e.s ?? '', e.rules].join(','));
+    rows.push([e.day, e.lesson, e.itemId, e.type, e.button ?? '', e.rating ?? '', e.d ?? '', e.s ?? '', e.rules, e.sameDay ? 1 : ''].join(','));
   }
   return `${rows.join('\n')}\n`;
 }
@@ -30,7 +30,16 @@ export function runJson(r: AnyRunResult): string {
     return JSON.stringify({ mode: r.mode, params: r.params, days: r.days, units: r.units, journal: r.journal }, null, 1);
   }
   return JSON.stringify(
-    { mode: r.mode, params: r.params, report: r.report, goalReached: r.goalReached, stoppedAtGoal: r.stoppedAtGoal, trueReadiness: r.trueReadiness, journal: r.journal },
+    {
+      mode: r.mode,
+      params: r.params,
+      report: r.report,
+      goalReached: r.goalReached,
+      stoppedAtGoal: r.stoppedAtGoal,
+      controlMissed: r.controlMissed,
+      trueReadiness: r.trueReadiness,
+      journal: r.journal,
+    },
     null,
     1,
   );

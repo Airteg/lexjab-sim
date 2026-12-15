@@ -1,14 +1,16 @@
 // Deck run tests (TZ-05 §11, §10 true readiness).
 import { ALGORITHM_VERSION } from '@lexjab/core';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VALUES, RunError, SIM_VERSION, runDeck } from '../src/index.ts';
+import { DEFAULT_VALUES, RULES_0_7_0, RunError, SIM_VERSION, guaranteed, profileValues, runDeck, runDeckSeries } from '../src/index.ts';
 import type { ConstantValues } from '../src/index.ts';
 
 const v = (over: Partial<ConstantValues>): ConstantValues => ({ ...DEFAULT_VALUES, ...over });
+/** Rules of algorithm 0.7.0 (15.12 switches off): the older run tests keep their numbers with them. */
+const old = (over: Partial<ConstantValues>): ConstantValues => v({ ...RULES_0_7_0, ...over });
 
 describe('TZ-05 §11 run', () => {
   it('ideal learner reproduces control example 1 of TZ-05 §13 (the run of 07.12)', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
+    const r = runDeck(old({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
     const byLesson = new Map<string, string[]>();
     for (const e of r.journal) {
       const k = `д${e.day} у${e.lesson}`;
@@ -31,7 +33,7 @@ describe('TZ-05 §11 run', () => {
   });
 
   it('stop at the goal (decision 08.12): the setup of run 2026-12-08_01 with «5» = Easy reaches 100% on day 6, lesson 7', () => {
-    const values = v({
+    const values = old({
       LEARNER_METHOD: 'exp2', C1: 0.6, D1: 0.7, E1: 0.85,
       DECK_SIZE: 25, UNITS_PER_LESSON: 10, LESSONS_PER_DAY: 10, DEADLINE_DAYS: 100, DECK_GOAL: 100,
     });
@@ -53,16 +55,16 @@ describe('TZ-05 §11 run', () => {
   });
 
   it('goal not reached: the run goes to the deadline', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
+    const r = runDeck(old({ LEARNER_METHOD: 'ideal', DECK_SIZE: 25, DEADLINE_DAYS: 2 }));
     expect(r.goalReached).toBeNull();
     expect(r.stoppedAtGoal).toBe(false);
     expect(r.journal[r.journal.length - 1]?.day).toBe(1);
   });
 
   it('journal rows carry rules version, FSRS rating, D and S', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 2, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 1 }));
+    const r = runDeck(old({ LEARNER_METHOD: 'ideal', DECK_SIZE: 2, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 1 }));
     const first = r.journal.find((e) => e.type === 'test');
-    expect(first).toEqual({ itemId: 'U0', type: 'test', button: 5, day: 0, lesson: 2, rules: `${ALGORITHM_VERSION}/hard/а`, rating: 4, d: 1, s: 8.2956 });
+    expect(first).toEqual({ itemId: 'U0', type: 'test', button: 5, day: 0, lesson: 2, rules: `${ALGORITHM_VERSION}/hard/а`, rating: 4, d: 1, s: 8.2956, sameDay: false });
     const intro = r.journal[0];
     expect(intro).toMatchObject({ type: 'intro', button: null, rating: null, d: null, s: null });
   });
@@ -98,7 +100,7 @@ describe('TZ-05 §11 run', () => {
   });
 
   it('new units per day never exceed NEW_PER_DAY; nothing is introduced in the last lesson', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 200, NEW_PER_DAY: 8 }));
+    const r = runDeck(old({ LEARNER_METHOD: 'ideal', DECK_SIZE: 200, NEW_PER_DAY: 8 }));
     const perDay = new Map<number, number>();
     for (const e of r.journal.filter((e) => e.type === 'intro')) perDay.set(e.day, (perDay.get(e.day) ?? 0) + 1);
     expect(Math.max(...perDay.values())).toBeLessThanOrEqual(8);
@@ -106,7 +108,7 @@ describe('TZ-05 §11 run', () => {
   });
 
   it('R-learner: true readiness at «deadline day, lesson 1» next to the planner (TZ-05 §10)', () => {
-    const r = runDeck(v({ LEARNER_METHOD: 'rLearner', DECK_SIZE: 20 }));
+    const r = runDeck(old({ LEARNER_METHOD: 'rLearner', DECK_SIZE: 20 }));
     const t = r.trueReadiness;
     expect(t).not.toBeNull();
     if (!t) return;
@@ -120,5 +122,67 @@ describe('TZ-05 §11 run', () => {
   it('invalid constants stop the run', () => {
     expect(() => runDeck(v({ DECK_GOAL: 70 }))).toThrow(RunError);
     expect(() => runDeck(v({ NEW_PER_DAY: 9 }))).toThrow(RunError);
+  });
+});
+
+describe('TZ-05 0.8.0 run (decision 15.12)', () => {
+  it('norm: no stop at the goal, lessons on the deadline day, repeats marked in the journal', () => {
+    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 4, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 2 }));
+    expect(r.goalReached).not.toBeNull();
+    expect(r.stoppedAtGoal).toBe(false);
+    const last = r.journal[r.journal.length - 1];
+    expect([last?.day, last?.lesson]).toEqual([2, 3]);
+    expect(r.controlMissed).toBe(0);
+    const tests = r.journal.filter((e) => e.type === 'test');
+    expect(tests.some((e) => e.sameDay)).toBe(true);
+    for (const e of tests) if (e.sameDay) expect(e.rating).toBeNull();
+  });
+
+  it('R-learner: true readiness after the last lesson of the deadline day (20:00)', () => {
+    const r = runDeck(v({ LEARNER_METHOD: 'rLearner', DECK_SIZE: 10, UNITS_PER_LESSON: 5, LESSONS_PER_DAY: 5, DEADLINE_DAYS: 3 }));
+    const t = r.trueReadiness;
+    expect(t).not.toBeNull();
+    expect(t?.units).toHaveLength(10);
+    // Same seed with deadline-day lessons off: the check is at 10:00 of the deadline day, after a night.
+    const none = runDeck(v({ LEARNER_METHOD: 'rLearner', DECK_SIZE: 10, UNITS_PER_LESSON: 5, LESSONS_PER_DAY: 5, DEADLINE_DAYS: 3, DEADLINE_DAY_LESSONS: 'none' }));
+    const lastNone = none.journal[none.journal.length - 1];
+    expect(lastNone?.day).toBe(2);
+  });
+
+  it('STOP_AT_GOAL = так still stops; controlMissed is then unknown', () => {
+    const r = runDeck(v({ LEARNER_METHOD: 'ideal', DECK_SIZE: 4, UNITS_PER_LESSON: 2, LESSONS_PER_DAY: 3, DEADLINE_DAYS: 5, STOP_AT_GOAL: 'yes' }));
+    expect(r.stoppedAtGoal).toBe(true);
+    expect(r.controlMissed).toBeNull();
+  });
+});
+
+describe('TZ-05 §12 deck series', () => {
+  it('guarantee: rank ⌈P / 100 × n⌉ from the best (TZ-02 §6)', () => {
+    const xs = [0.5, 0.9, 0.7, 1, 0.8, 0.6, 0.95, 0.85, 0.75, 0.65];
+    expect(guaranteed(xs, 90, true)).toBe(0.6);
+    expect(guaranteed(xs, 90, false)).toBe(0.95);
+    expect(guaranteed(xs, 100, true)).toBe(0.5);
+    expect(guaranteed([3], 90, true)).toBe(3);
+  });
+
+  it('profile values: R-learner with the profile numbers; v070 switches the 15.12 rules back', () => {
+    const pv = profileValues(v({ LEARNER_METHOD: 'dice' }), 'weak', 'v070');
+    expect(pv).toMatchObject({ LEARNER_METHOD: 'rLearner', MEM_P_FIRST: 0.6, MEM_S_MULT: 0.6, MEM_SHARE5: 0.4, ...RULES_0_7_0 });
+    expect(profileValues(DEFAULT_VALUES, 'strong', 'current')).toMatchObject({ SAME_DAY_FSRS: 'no', READY_DAYS: 1 });
+  });
+
+  it('series: four profiles, RUNS runs each, reproducible, progress reported', () => {
+    const values = v({ DECK_SIZE: 6, UNITS_PER_LESSON: 3, LESSONS_PER_DAY: 4, DEADLINE_DAYS: 3, RUNS: 5, BASE_SEED: 11 });
+    const calls: number[] = [];
+    const s = runDeckSeries(values, 'current', (done) => calls.push(done));
+    expect(s.profiles.map((p) => p.profile)).toEqual(['strong', 'average', 'weak', 'veryWeak']);
+    expect(calls).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(s).toMatchObject({ runs: 5, baseSeed: 11, percentile: 90, rules: 'current', algorithmVersion: ALGORITHM_VERSION, simVersion: SIM_VERSION });
+    expect(runDeckSeries(values, 'current')).toEqual(s);
+    // Each profile's numbers are those of its runs.
+    const pv = profileValues(values, 'average', 'current');
+    const shares = Array.from({ length: 5 }, (_, i) => (runDeck(pv, 11 + i).trueReadiness?.readyCount ?? 0) / 6);
+    expect(s.profiles[1]?.trueReady.mean).toBeCloseTo(shares.reduce((a, x) => a + x, 0) / 5, 12);
+    expect(s.profiles[1]?.trueReady.guaranteed).toBe(guaranteed(shares, 90, true));
   });
 });

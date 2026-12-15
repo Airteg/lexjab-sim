@@ -17,6 +17,9 @@ export function loadValues(): ConstantValues {
         if (def?.kind === 'intChoice') return !def.options.includes(v as number);
         return false;
       };
+      // Algorithm 0.8.0 changed the norm of STOP_AT_GOAL from «так» to «ні» (decision 15.12). Values saved before it
+      // (no SAME_DAY_FSRS key yet) hold the old norm, not an experiment: drop it so the new norm applies.
+      if (!('SAME_DAY_FSRS' in saved) && saved.STOP_AT_GOAL === 'yes') delete saved.STOP_AT_GOAL;
       const known = Object.fromEntries(Object.entries(saved).filter(([k, v]) => k in DEFAULT_VALUES && !stale(k, v)));
       return { ...DEFAULT_VALUES, ...(known as Partial<ConstantValues>) };
     }
