@@ -2,7 +2,7 @@
 // Labels and descriptions are UI text, therefore Ukrainian.
 // SM-2 constants (EF, fillers) and the TZ-01 run constants were removed on 04.12.2026: FSRS only.
 import { DECK_GOAL_OPTIONS, DEFAULT_DECK_SETTINGS, DEFAULT_FSRS_PARAMS, NEW_PER_DAY_MAX } from '@lexjab/core';
-import type { BaseSettings, ButtonMap, DeckSettings, FsrsParams, RoundMode } from '@lexjab/core';
+import type { BaseSettings, ButtonMap, DeadlineDayLessons, DeckSettings, FsrsParams, RoundMode } from '@lexjab/core';
 import { EXP2_PROFILES } from './learners.ts';
 import { R_PROFILES, WORK_DAY } from './memory.ts';
 import type { DaySchedule, SuccessSplit } from './memory.ts';
@@ -32,6 +32,10 @@ export interface ConstantValues {
   BUTTON_MAP: ButtonMap;
   ROUND_MODE: RoundMode;
   STOP_AT_GOAL: StopAtGoal;
+  SAME_DAY_FSRS: YesNo;
+  FINAL_CHECK: YesNo;
+  DEADLINE_DAY_LESSONS: DeadlineDayLessons;
+  READY_DAYS: number;
   RUN_MODE: RunMode;
   BASE_SIZE: number;
   BASE_DAYS: number;
@@ -127,12 +131,23 @@ export const SPLIT_OPTIONS: readonly ChoiceOption[] = [
   { id: 'shares', label: 'частки' },
 ];
 
-/** Whether a run stops when the deck goal is reached (TZ-05 §11, decision 08.12). */
-export type StopAtGoal = 'yes' | 'no';
+/** Yes / no switch of the registry. */
+export type YesNo = 'yes' | 'no';
 
-export const STOP_AT_GOAL_OPTIONS: readonly ChoiceOption[] = [
+export const YES_NO_OPTIONS: readonly ChoiceOption[] = [
   { id: 'yes', label: 'так' },
   { id: 'no', label: 'ні' },
+];
+
+/** Whether a run stops when the deck goal is reached (TZ-05 §11, decisions 08.12 and 15.12). */
+export type StopAtGoal = YesNo;
+
+export const STOP_AT_GOAL_OPTIONS: readonly ChoiceOption[] = YES_NO_OPTIONS;
+
+/** TZ-05 §3, decision 15.12. */
+export const DEADLINE_DAY_LESSONS_OPTIONS: readonly ChoiceOption[] = [
+  { id: 'all', label: 'усі уроки дня' },
+  { id: 'none', label: 'немає (як до 0.8.0)' },
 ];
 
 /** Which engine the run page runs (TZ-06 §4, §11). */
@@ -182,7 +197,11 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   NEW_MIN_DAYS: deck.newMinDays,
   BUTTON_MAP: deck.buttonMap,
   ROUND_MODE: deck.roundMode,
-  STOP_AT_GOAL: 'yes',
+  STOP_AT_GOAL: 'no',
+  SAME_DAY_FSRS: deck.sameDayFsrs ? 'yes' : 'no',
+  FINAL_CHECK: deck.finalCheck ? 'yes' : 'no',
+  DEADLINE_DAY_LESSONS: deck.deadlineDayLessons,
+  READY_DAYS: deck.readyDays,
   RUN_MODE: 'deck',
   BASE_SIZE: 2000,
   BASE_DAYS: 365,
@@ -214,13 +233,17 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'UNITS_PER_LESSON', group: 'deck', kind: 'int', min: 1, label: 'Юнітів в уроці', description: 'Скільки тестових місць в одному уроці.', spec: 'Специфікація FSRS §5' },
   { key: 'LESSONS_PER_DAY', group: 'deck', kind: 'int', min: 1, label: 'Уроків на день', description: 'Скільки уроків учень проходить за день.', spec: 'Специфікація FSRS §5' },
   { key: 'EXIT_STREAK', group: 'deck', kind: 'int', min: 1, label: '«5» поспіль для виходу з раунду', description: 'Юніт у раунді тестується, доки не отримає стільки «5» поспіль.', spec: 'ТЗ-05 §6.2' },
-  { key: 'DEADLINE_DAYS', group: 'deck', kind: 'int', min: 1, label: 'Днів до дедлайну', description: 'Уроки — у дні 0 … дедлайн − 1; у день дедлайну уроків немає, на нього рахується R(дедлайн).', spec: 'ТЗ-05 §3' },
+  { key: 'DEADLINE_DAYS', group: 'deck', kind: 'int', min: 1, label: 'Днів до дедлайну', description: 'Номер дня дедлайну; на нього рахується R(дедлайн). Уроки в сам день дедлайну — константа «Уроки в день дедлайну».', spec: 'ТЗ-05 §3' },
+  { key: 'DEADLINE_DAY_LESSONS', group: 'deck', kind: 'choice', options: DEADLINE_DAY_LESSONS_OPTIONS, label: 'Уроки в день дедлайну', description: 'Усі уроки дня або жодного. Перевірка — після останнього уроку дня дедлайну.', spec: 'ТЗ-05 §3' },
   { key: 'DECK_GOAL', group: 'deck', kind: 'intChoice', options: DECK_GOAL_OPTIONS, label: 'Мета колоди, % готових', description: 'Мета досягнута, якщо на дедлайні готова така частка юнітів.', spec: 'ТЗ-05 §4' },
   { key: 'READY_R', group: 'deck', kind: 'prob', label: 'Поріг готовності R(дедлайн)', description: 'Юніт готовий, якщо прогноз FSRS імовірності пригадати на дедлайні не менший.', spec: 'ТЗ-05 §4' },
+  { key: 'READY_DAYS', group: 'deck', kind: 'int', min: 0, label: 'Днів з успіхом для готовності', description: 'Готовому юніту потрібно ще стільки днів після дня ознайомлення, коли перший тест дня — «3» або «5». 0 — правило вимкнене.', spec: 'ТЗ-05 §2' },
   { key: 'NEW_PER_DAY', group: 'deck', kind: 'int', min: 0, max: NEW_PER_DAY_MAX, label: 'Нових на день, не більше', description: 'Скільки нових юнітів можна ознайомити за день.', spec: 'ТЗ-05 §4' },
   { key: 'NEW_MIN_DAYS', group: 'deck', kind: 'int', min: 0, label: 'N — днів до дедлайну для нових', description: 'Нові ознайомлюються, лише поки до дедлайну не менше N днів. 0 — правило вимкнене.', spec: 'ТЗ-05 §4' },
   { key: 'BUTTON_MAP', group: 'deck', kind: 'choice', options: BUTTON_MAP_OPTIONS, label: 'Кнопка «3» → FSRS', description: '«1» = Again, «5» = Easy; «3» = Hard або Good (тимчасовий перемикач).', spec: 'ТЗ-05 §6.1' },
   { key: 'ROUND_MODE', group: 'deck', kind: 'choice', options: ROUND_MODE_OPTIONS, label: 'Обробка раунду', description: 'Як натискання в раунді змінюють D і S.', spec: 'ТЗ-05 §6.3' },
+  { key: 'SAME_DAY_FSRS', group: 'deck', kind: 'choice', options: YES_NO_OPTIONS, label: 'Повтори дня змінюють D і S', description: '«ні» — у FSRS іде лише перший тест юніта за день; повтори впливають лише на чергу.', spec: 'ТЗ-05 §6.4' },
+  { key: 'FINAL_CHECK', group: 'deck', kind: 'choice', options: YES_NO_OPTIONS, label: 'Контрольний день', description: 'В останній день уроків спершу тестуються всі юніти, яких сьогодні ще не тестували, і готові теж.', spec: 'ТЗ-05 §7' },
   { key: 'STOP_AT_GOAL', group: 'deck', kind: 'choice', options: STOP_AT_GOAL_OPTIONS, label: 'Зупиняти, коли мета досягнута', description: 'Учень погоджується зупинити колоду, щойно мета досягнута.', spec: 'ТЗ-05 §11' },
   { key: 'RUN_MODE', group: 'base', kind: 'choice', options: RUN_MODE_OPTIONS, label: 'Режим прогону', description: 'Колода з дедлайном або глобальна база. Перемикач є й на сторінці «Прогін».', spec: 'ТЗ-06 §4' },
   { key: 'BASE_SIZE', group: 'base', kind: 'int', min: 1, label: 'Юнітів у базі', description: 'На старті всі нові; входять не більше «Нових на день» за день.', spec: 'ТЗ-06 §4' },
@@ -327,8 +350,16 @@ export function deckSettings(v: ConstantValues): DeckSettings {
     buttonMap: v.BUTTON_MAP,
     roundMode: v.ROUND_MODE,
     exitStreak: v.EXIT_STREAK,
+    sameDayFsrs: v.SAME_DAY_FSRS === 'yes',
+    finalCheck: v.FINAL_CHECK === 'yes',
+    deadlineDayLessons: v.DEADLINE_DAY_LESSONS,
+    readyDays: v.READY_DAYS,
   };
 }
+
+/** Values of the four 15.12 switches and STOP_AT_GOAL as they were in algorithm 0.7.0: the series compares against them. */
+export const RULES_0_7_0: Readonly<Pick<ConstantValues, 'SAME_DAY_FSRS' | 'FINAL_CHECK' | 'DEADLINE_DAY_LESSONS' | 'READY_DAYS' | 'STOP_AT_GOAL'>> =
+  Object.freeze({ SAME_DAY_FSRS: 'yes', FINAL_CHECK: 'no', DEADLINE_DAY_LESSONS: 'none', READY_DAYS: 0, STOP_AT_GOAL: 'yes' });
 
 /** Base settings for the core engine (TZ-06 §4): shared constants come from the deck group. */
 export function baseSettings(v: ConstantValues): BaseSettings {

@@ -114,7 +114,10 @@ table.chances th { font-weight: 500; color: var(--muted); font-size: 13px; }
 .c3 { background: var(--g3); }
 .c5 { background: var(--g5); }
 
-/* Tab «Серія» until stage 5; RunPage message on invalid constants. */
+/* Tab «Серія» (TZ-05 §12). */
+.series-block h2 { margin-block: 1em 0.3em; font-size: clamp(1rem, 0.9rem + 0.4vw, 1.2rem); }
+table.series-table td, table.series-table th { padding-inline: 0.6em; }
+.toolbar progress { inline-size: clamp(8rem, 20vw, 16rem); }
 .placeholder { border: 1px dashed var(--line); border-radius: 8px; padding: 0.5em 1.2em; max-inline-size: 70ch; }
 
 

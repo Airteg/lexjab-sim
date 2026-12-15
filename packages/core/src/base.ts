@@ -2,7 +2,7 @@
 // Long-term learning without a deadline: FSRS decides when a unit is shown. Units, buttons and the round are the deck's (TZ-06 §5, §6).
 // Pure: no Date, no Math.random. Moments come from the caller; FSRS fuzz must stay off (TZ-06 §4).
 import { BUTTON_MAPS, NEW_PER_DAY_MAX, compareMoments, gradeUnit } from './deck.ts';
-import type { AppliedGrade, ButtonMap, DeckUnit, RoundMode } from './deck.ts';
+import type { AppliedGrade, ButtonMap, RoundMode, RoundUnit } from './deck.ts';
 import { CoreError } from './errors.ts';
 import { DEFAULT_FSRS_PARAMS, createFsrsUnit, fsrsRetrievability } from './fsrs.ts';
 import type { FsrsParams, Moment } from './fsrs.ts';
@@ -29,8 +29,8 @@ export const DEFAULT_BASE_SETTINGS: BaseSettings = Object.freeze({
   exitStreak: 2,
 });
 
-/** Unit of a base: the same as a deck unit (TZ-06 §5). */
-export type BaseUnit = DeckUnit;
+/** Unit of a base: the round unit shared with the deck (TZ-06 §5); the deck adds its queue state on top. */
+export type BaseUnit = RoundUnit;
 
 /** Base state. Plain JSON-friendly object; operations never mutate it. */
 export interface Base {
@@ -160,10 +160,13 @@ export function applyBaseGrade(base: Base, itemId: string, button: Grade): Base 
     throw new CoreError('ALREADY_GRADED', `Unit ${itemId} is already graded in this lesson`);
   }
   const i = base.units.findIndex((u) => u.itemId === itemId);
-  const { unit, rating } = gradeUnit(base.units[i] as BaseUnit, button, base.now, base.settings, base.fsrsParams);
+  const before = base.units[i] as BaseUnit;
+  const { unit, rating } = gradeUnit(before, button, base.now, base.settings, base.fsrsParams);
   const units = base.units.slice();
   units[i] = unit;
-  return { ...base, units, graded: [...base.graded, itemId], lastApplied: { itemId, button, rating } };
+  // Informational only: the base applies every press to FSRS (TZ-06 §8).
+  const sameDay = before.lastTest !== null && before.lastTest.day === base.now.day;
+  return { ...base, units, graded: [...base.graded, itemId], lastApplied: { itemId, button, rating, sameDay } };
 }
 
 function checkSettings(s: BaseSettings): void {

@@ -28,8 +28,23 @@ export {
   deadlineR,
   deckReport,
   gradeUnit,
+  isReady,
+  lastLessonDay,
   nextLesson,
+  queueR,
 } from './deck.ts';
-export type { AppliedGrade, ButtonMap, Deck, DeckReport, DeckSettings, DeckUnit, GradeRules, RoundMode, UnitReport } from './deck.ts';
+export type {
+  AppliedGrade,
+  ButtonMap,
+  DeadlineDayLessons,
+  Deck,
+  DeckReport,
+  DeckSettings,
+  DeckUnit,
+  GradeRules,
+  RoundMode,
+  RoundUnit,
+  UnitReport,
+} from './deck.ts';
 export { DEFAULT_BASE_SETTINGS, applyBaseGrade, createBase, isDue, nextBaseLesson } from './base.ts';
 export type { Base, BaseSettings, BaseUnit } from './base.ts';

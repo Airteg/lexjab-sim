@@ -1,9 +1,9 @@
 // One run of a deadline deck (TZ-05 §11): deck engine of core + a learner model, from the first lesson to the deadline.
-import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, nextLesson } from '@lexjab/core';
+import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, lastLessonDay, nextLesson } from '@lexjab/core';
 import type { Deck, DeckReport, FsrsRating, Grade, Moment } from '@lexjab/core';
 import { learnerFromSpec } from './learners.ts';
 import type { GradeFn, LearnerSpec } from './learners.ts';
-import { createMemory, memoryRetrievability, testMemoryUnit } from './memory.ts';
+import { createMemory, memoryRetrievability, memoryRetrievabilityAtDays, momentInDays, testMemoryUnit } from './memory.ts';
 import type { MemoryState, MemoryUnit } from './memory.ts';
 import { daySchedule, deckSettings, learnerSpec, validateValues } from './registry.ts';
 import type { ConstantValues } from './registry.ts';
@@ -26,6 +26,8 @@ export interface JournalEvent {
   /** Scheduler D and S after the event. */
   readonly d: number | null;
   readonly s: number | null;
+  /** Deck only: «повтор дня», not the first test of the unit on this day (TZ-05 §6.4). False for an introduction. */
+  readonly sameDay?: boolean;
 }
 
 /** Everything needed to repeat the run (TZ-05 §11). */
@@ -65,6 +67,8 @@ export interface RunResult {
   readonly goalReached: GoalReached | null;
   /** True if the run stopped at the goal (STOP_AT_GOAL = так), before the deadline. */
   readonly stoppedAtGoal: boolean;
+  /** Introduced units with no test on the last lesson day (TZ-05 §10); null if the run stopped before that day. */
+  readonly controlMissed: number | null;
   /** Only for the R-learner. */
   readonly trueReadiness: TrueReadiness | null;
 }
@@ -94,23 +98,36 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
   const journal: JournalEvent[] = [];
   const unitOf = (d: Deck, id: string) => d.units.find((u) => u.itemId === id);
 
-  // Step 2: every lesson of days 0 .. deadline − 1; the goal is checked after each lesson (decision 08.12).
+  // Step 2: every lesson of days 0 .. last lesson day (the deadline day itself when it has lessons, TZ-05 §3);
+  // the goal is checked after each lesson (decision 08.12).
+  const lastDay = lastLessonDay(settings);
   let goalReached: GoalReached | null = null;
   let tests = 0;
-  lessons: for (let day = 0; day < settings.deadlineDays; day++) {
+  lessons: for (let day = 0; day <= lastDay; day++) {
     for (let lesson = 1; lesson <= settings.lessonsPerDay; lesson++) {
       const now: Moment = { day, lesson };
       deck = nextLesson(deck, now);
       for (const id of deck.introItems) {
         const u = unitOf(deck, id);
-        journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
+        journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null, sameDay: false });
       }
       for (const id of deck.lessonItems) {
         const button = learner.grade(id, now);
         deck = applyGrade(deck, id, button);
         tests++;
         const u = unitOf(deck, id);
-        journal.push({ itemId: id, type: 'test', button, day, lesson, rules, rating: deck.lastApplied?.rating ?? null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null });
+        journal.push({
+          itemId: id,
+          type: 'test',
+          button,
+          day,
+          lesson,
+          rules,
+          rating: deck.lastApplied?.rating ?? null,
+          d: u?.fsrs.d ?? null,
+          s: u?.fsrs.s ?? null,
+          sameDay: deck.lastApplied?.sameDay ?? false,
+        });
       }
       if (goalReached === null && deckReport(deck).goalReached) {
         goalReached = { day, lesson, tests };
@@ -120,16 +137,25 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
     }
   }
   const stoppedAtGoal = goalReached !== null && values.STOP_AT_GOAL === 'yes';
+  const ranToEnd = deck.now !== null && deck.now.day === lastDay && deck.now.lesson === settings.lessonsPerDay;
+  const controlMissed = ranToEnd
+    ? deck.units.filter((u) => u.introduced !== null && (u.lastTest === null || u.lastTest.day !== lastDay)).length
+    : null;
 
-  // Step 3: stop after the last lesson of the day before the deadline, or at the goal. Readiness is still R on the deadline day.
+  // Step 3: stop after the last lesson day, or at the goal. Readiness is still R on the deadline day.
   const report = deckReport(deck);
   let trueReadiness: TrueReadiness | null = null;
-  if (learner.trueR !== null) {
-    // True R at «deadline day, lesson 1» (TZ-05 §10, invented moment).
-    const at: Moment = { day: settings.deadlineDays, lesson: 1 };
-    const trueR = learner.trueR;
+  if (learner.trueRAt !== null) {
+    // True R at the check moment (TZ-05 §10, invented): after the last lesson of the deadline day (20:00) when it has lessons,
+    // otherwise «deadline day, lesson 1».
+    const schedule = daySchedule(values);
+    const atDays =
+      settings.deadlineDayLessons === 'all'
+        ? settings.deadlineDays + schedule.dayEndHour / 24
+        : momentInDays({ day: settings.deadlineDays, lesson: 1 }, schedule);
+    const trueRAt = learner.trueRAt;
     const units = report.units.map((u) => {
-      const rTrue = trueR(u.itemId, at);
+      const rTrue = trueRAt(u.itemId, atDays);
       return { itemId: u.itemId, rTrue, readyTrue: rTrue >= settings.readyR, readyPlanner: u.ready };
     });
     trueReadiness = {
@@ -148,6 +174,7 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
     report,
     goalReached,
     stoppedAtGoal,
+    controlMissed,
     trueReadiness,
   };
 }
@@ -160,6 +187,8 @@ export interface Learner {
   readonly grade: (itemId: string, now: Moment) => Grade;
   /** True memory R of a unit at a moment; null for models that do not depend on the pause. */
   readonly trueR: ((itemId: string, at: Moment) => number) | null;
+  /** The same at a moment in days (day + hour / 24). */
+  readonly trueRAt: ((itemId: string, atDays: number) => number) | null;
 }
 
 /** Creates the learner model of the constants; draws its start numbers from `rand` (TZ-02 §3.5, TZ-04 §4.2). */
@@ -177,6 +206,7 @@ export function createLearner(values: ConstantValues, ids: readonly string[], ra
         return g.grade;
       },
       trueR: (id, at) => memoryRetrievability(memory, id, at, spec, schedule),
+      trueRAt: (id, atDays) => memoryRetrievabilityAtDays(memory, id, atDays, spec, schedule),
     };
   }
   const gradeFn: GradeFn = learnerFromSpec(spec, ids, rand);
@@ -190,5 +220,6 @@ export function createLearner(values: ConstantValues, ids: readonly string[], ra
       return button;
     },
     trueR: null,
+    trueRAt: null,
   };
 }

@@ -1,14 +1,14 @@
 import { ALGORITHM_VERSION } from '@lexjab/core';
 import { validateValues } from '@lexjab/sim';
-import type { AnyRunResult, ConstantValues } from '@lexjab/sim';
+import type { AnyRunResult, ConstantValues, SeriesResult } from '@lexjab/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebar.ts';
 import { loadValues, saveValues } from './lib/storage.ts';
 import { useHeightVar } from './lib/sticky.ts';
 import { SITE_VERSION, buildStamp } from './version.ts';
 import { ConstantsPage } from './pages/ConstantsPage.tsx';
-import { Placeholder } from './pages/Placeholder.tsx';
 import { RunPage } from './pages/RunPage.tsx';
+import { SeriesPage } from './pages/SeriesPage.tsx';
 
 // The constants are no longer a tab: they live in a sidebar over the page (Vitaliy, 09.12).
 type Tab = 'run' | 'series';
@@ -44,6 +44,7 @@ export function App() {
   const [seed, setSeed] = useState<number>(values.BASE_SEED);
   // The last run survives tab switches; it is recomputed only by «Прогнати».
   const [runResult, setRunResult] = useState<AnyRunResult | null>(null);
+  const [seriesResults, setSeriesResults] = useState<SeriesResult[] | null>(null);
   const errors = useMemo(() => validateValues(values), [values]);
 
   useEffect(() => saveValues(values), [values]);
@@ -116,7 +117,9 @@ export function App() {
             onOpenConstants={() => togglePanel(true)}
           />
         )}
-        {tab === 'series' && <Placeholder what="Серія" />}
+        {tab === 'series' && (
+          <SeriesPage values={values} errors={errors} results={seriesResults} onResults={setSeriesResults} onOpenConstants={() => togglePanel(true)} />
+        )}
       </main>
     </div>
   );
