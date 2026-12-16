@@ -58,6 +58,8 @@ function Field({ def, values, onChange }: { def: ConstantDef; values: ConstantVa
   let control;
   if (def.kind === 'int' || def.kind === 'prob' || def.kind === 'number') {
     control = <NumberField value={value as number} onChange={set} />;
+  } else if (def.kind === 'intList') {
+    control = <ListField value={value as readonly number[]} onChange={set as (v: number[]) => void} />;
   } else if (def.kind === 'intChoice') {
     control = (
       <select value={value as number} onChange={(e) => set(Number(e.target.value))}>
@@ -111,6 +113,31 @@ function LabelWithInfo({ label, info }: { label: string; info: ReactNode }) {
   );
 }
 
+/** Text form of an integer list: «30, 90, 180». A malformed entry becomes NaN, so validation shows the error. */
+const listText = (v: readonly number[]) => v.join(', ');
+const parseList = (t: string): number[] =>
+  t.trim() === '' ? [] : t.split(/[,;\s]+/).filter((x) => x !== '').map((x) => (/^-?\d+$/.test(x) ? Number(x) : Number.NaN));
+
+function ListField({ value, onChange }: { value: readonly number[]; onChange: (v: number[]) => void }) {
+  const [text, setText] = useState(listText(value));
+  // Keep the text in sync when the value is changed elsewhere (reset, conditions file).
+  useEffect(() => {
+    if (listText(parseList(text)) !== listText(value)) setText(listText(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className="list"
+      type="text"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseList(e.target.value));
+      }}
+    />
+  );
+}
+
 /** Limits as written in TZ-02 §7 terms; extra conditions (sums, EF_START ≥ EF_MIN) are in the text. */
 function limitsText(def: ConstantDef): string {
   switch (def.kind) {
@@ -130,6 +157,8 @@ function limitsText(def: ConstantDef): string {
       return def.options.join(' / ');
     case 'method':
       return 'зі списку моделей';
+    case 'intList':
+      return `цілі ≥ ${def.min} через кому, без повторів`;
   }
 }
 
@@ -295,7 +324,7 @@ function ProfileRow({ values, onChange }: { values: ConstantValues; onChange: (v
 const PANEL_TABS: { id: PanelTab; label: string; cards: (ConstantGroup | 'chances')[] }[] = [
   { id: 'deck', label: 'Колода й урок', cards: ['deck'] },
   { id: 'learner', label: 'Учень', cards: ['learner', 'chances'] },
-  { id: 'base', label: 'Глобальна база', cards: ['base'] },
+  { id: 'base', label: 'Глобальна база', cards: ['base', 'pause'] },
   { id: 'other', label: 'Інше', cards: ['run', 'view'] },
 ];
 

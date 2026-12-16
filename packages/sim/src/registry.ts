@@ -8,12 +8,13 @@ import { R_PROFILES, WORK_DAY } from './memory.ts';
 import type { DaySchedule, SuccessSplit } from './memory.ts';
 import type { LearnerMethodId, LearnerSpec } from './learners.ts';
 
-export type ConstantGroup = 'deck' | 'base' | 'view' | 'learner' | 'run';
+export type ConstantGroup = 'deck' | 'base' | 'pause' | 'view' | 'learner' | 'run';
 
 /** Order of the keys = order of the groups on the page (columns of the top row). */
 export const GROUP_LABELS: Record<ConstantGroup, string> = {
   deck: 'Колода й урок',
   base: 'Глобальна база',
+  pause: 'Експеримент: перерва бази',
   view: 'Відображення',
   learner: 'Модель учня',
   run: 'Прогін і серія',
@@ -60,6 +61,8 @@ export interface ConstantValues {
   BASE_SEED: number;
   PERCENTILE: number;
   MAP_MAX_UNITS: number;
+  PAUSE_STARTS: readonly number[];
+  PAUSE_LENGTHS: readonly number[];
 }
 
 export type ConstantKey = keyof ConstantValues;
@@ -180,7 +183,8 @@ export type ConstantDef =
   | (Base<ConstantKey> & { readonly kind: 'number'; readonly min: number; readonly minExclusive?: boolean; readonly max?: number })
   | (Base<ConstantKey> & { readonly kind: 'choice'; readonly options: readonly ChoiceOption[] })
   | (Base<ConstantKey> & { readonly kind: 'intChoice'; readonly options: readonly number[] })
-  | (Base<ConstantKey> & { readonly kind: 'method'; readonly options: readonly MethodOption[] });
+  | (Base<ConstantKey> & { readonly kind: 'method'; readonly options: readonly MethodOption[] })
+  | (Base<ConstantKey> & { readonly kind: 'intList'; readonly min: number });
 
 const avg = EXP2_PROFILES.average;
 const deck = DEFAULT_DECK_SETTINGS;
@@ -226,6 +230,8 @@ export const DEFAULT_VALUES: Readonly<ConstantValues> = Object.freeze({
   BASE_SEED: 1,
   PERCENTILE: 90,
   MAP_MAX_UNITS: 500,
+  PAUSE_STARTS: Object.freeze([30, 90, 180]),
+  PAUSE_LENGTHS: Object.freeze([0, 3, 7, 14, 21, 30, 60, 100]),
 });
 
 export const REGISTRY: readonly ConstantDef[] = [
@@ -268,6 +274,8 @@ export const REGISTRY: readonly ConstantDef[] = [
   { key: 'RUNS', group: 'run', kind: 'int', min: 1, label: 'Прогонів у серії', description: 'Скільки прогонів рахувати для статистики.', spec: 'ТЗ-02 §6' },
   { key: 'BASE_SEED', group: 'run', kind: 'int', min: 0, label: 'Початкове зерно', description: 'Прогін № i отримує зерно BASE_SEED + i. Те саме зерно — той самий прогін.', spec: 'ТЗ-02 §2' },
   { key: 'PERCENTILE', group: 'run', kind: 'int', min: 1, max: 100, label: 'Гарантія, %', description: 'У скількох відсотках прогонів результат не гірший за показаний.', spec: 'ТЗ-02 §6' },
+  { key: 'PAUSE_STARTS', group: 'pause', kind: 'intList', min: 0, label: 'Початок перерви, дні', description: 'Дні, з яких навчання бази зупиняється (через кому).', spec: 'ТЗ-07 §3, §6' },
+  { key: 'PAUSE_LENGTHS', group: 'pause', kind: 'intList', min: 0, label: 'Тривалість перерви, днів', description: 'Тривалості перерви (через кому); 0 — контроль.', spec: 'ТЗ-07 §3, §6' },
   { key: 'MAP_MAX_UNITS', group: 'view', kind: 'int', min: 1, label: 'Карта прогону: найбільше юнітів', description: 'Якщо юнітів у колоді більше, карта на сторінці «Прогін» не малюється.', spec: 'ТЗ-02 §4' },
 ];
 
@@ -291,6 +299,10 @@ export function validateValues(v: ConstantValues): string[] {
       if (!def.options.some((o) => o.id === value)) errors.push(`${def.label}: невідомий варіант`);
     } else if (def.kind === 'intChoice') {
       if (typeof value !== 'number' || !def.options.includes(value)) errors.push(`${def.label}: лише ${def.options.join(' / ')}`);
+    } else if (def.kind === 'intList') {
+      if (!Array.isArray(value) || value.length === 0) errors.push(`${def.label}: список цілих чисел через кому`);
+      else if (!value.every((x) => typeof x === 'number' && Number.isInteger(x) && x >= def.min)) errors.push(`${def.label}: цілі числа не менше ${def.min}`);
+      else if (new Set(value).size !== value.length) errors.push(`${def.label}: числа не повинні повторюватися`);
     } else if (!def.options.some((o) => o.id === value)) {
       errors.push(`${def.label}: невідомий метод`);
     }
