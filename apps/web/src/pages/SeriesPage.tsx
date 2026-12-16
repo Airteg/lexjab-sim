@@ -67,7 +67,7 @@ function SeriesTable({ result }: { result: SeriesResult }) {
       </div>
       <p className="muted">
         Середнє / гарантія {result.percentile}%: значення, не гірше за яке вийшло в {result.percentile}% прогонів. Перевірка справжньої готовності —{' '}
-        {(result.rules === 'v070' ? 'none' : v.DEADLINE_DAY_LESSONS) === 'all' ? 'о 20:00 дня дедлайну, після останнього уроку' : 'о 10:00 дня дедлайну'}.
+        {v.DEADLINE_DAY_LESSONS === 'all' ? 'о 20:00 дня дедлайну, після останнього уроку' : 'о 10:00 дня дедлайну'}.
       </p>
     </section>
   );
