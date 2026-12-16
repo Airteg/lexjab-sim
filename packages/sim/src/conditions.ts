@@ -34,7 +34,8 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
  * Reads conditions from parsed JSON. Accepts:
  * - a conditions file `{ name?, description?, values: { KEY: value } }`;
  * - a bare object `{ KEY: value }`;
- * - a run file (`params.values`) or a series file (the series with `rules` = 'current'): reproduces their conditions.
+ * - a run file (`params.values`), a series file (the series with `rules` = 'current') or a base pause experiment file
+ *   (`experiment.values`, TZ-07): reproduces their conditions.
  * Unknown keys are an error in the first two (a typo must not pass silently) and are skipped in run and series files
  * (they may hold constants removed since). Nothing is returned unless every value is valid.
  */
@@ -48,6 +49,10 @@ export function parseConditions(json: unknown): LoadedConditions {
     raw = json.params.values;
     strict = false;
     name = 'умови прогону';
+  } else if (isObject(json.experiment) && isObject(json.experiment.values)) {
+    raw = json.experiment.values;
+    strict = false;
+    name = 'умови експерименту';
   } else if (Array.isArray(json.series)) {
     const s = json.series.find((x) => isObject(x) && x.rules === 'current') ?? json.series[0];
     if (!isObject(s) || !isObject(s.values)) throw new ConditionsError(['У файлі серії немає констант']);

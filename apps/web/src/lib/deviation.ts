@@ -3,6 +3,7 @@ import type { ConstantKey, ConstantValues } from '@lexjab/sim';
 
 export function valueText(v: ConstantValues[ConstantKey]): string {
   if (typeof v === 'number') return String(v).replace('.', ',');
+  if (Array.isArray(v)) return v.join(', ');
   // String constants are choices: show the Ukrainian name from the registry options.
   for (const d of REGISTRY) {
     if (d.kind !== 'choice' && d.kind !== 'method') continue;

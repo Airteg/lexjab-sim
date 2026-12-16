@@ -1,20 +1,22 @@
 import { ALGORITHM_VERSION } from '@lexjab/core';
 import { validateValues } from '@lexjab/sim';
-import type { AnyRunResult, ConstantValues, SeriesResult } from '@lexjab/sim';
+import type { AnyRunResult, ConstantValues, PauseExperimentResult, SeriesResult } from '@lexjab/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebar.ts';
 import { loadValues, saveValues } from './lib/storage.ts';
 import { useHeightVar } from './lib/sticky.ts';
 import { SITE_VERSION, buildStamp } from './version.ts';
 import { ConstantsPage } from './pages/ConstantsPage.tsx';
+import { PausePage } from './pages/PausePage.tsx';
 import { RunPage } from './pages/RunPage.tsx';
 import { SeriesPage } from './pages/SeriesPage.tsx';
 
 // The constants are no longer a tab: they live in a sidebar over the page (Vitaliy, 09.12).
-type Tab = 'run' | 'series';
+type Tab = 'run' | 'series' | 'pause';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'run', label: 'Прогін' },
   { id: 'series', label: 'Серія' },
+  { id: 'pause', label: 'Перерва бази' },
 ];
 
 function tabFromHash(): Tab {
@@ -45,6 +47,7 @@ export function App() {
   // The last run survives tab switches; it is recomputed only by «Прогнати».
   const [runResult, setRunResult] = useState<AnyRunResult | null>(null);
   const [seriesResults, setSeriesResults] = useState<SeriesResult[] | null>(null);
+  const [pauseResult, setPauseResult] = useState<PauseExperimentResult | null>(null);
   const errors = useMemo(() => validateValues(values), [values]);
 
   useEffect(() => saveValues(values), [values]);
@@ -119,6 +122,9 @@ export function App() {
         )}
         {tab === 'series' && (
           <SeriesPage values={values} errors={errors} results={seriesResults} onResults={setSeriesResults} onOpenConstants={() => togglePanel(true)} />
+        )}
+        {tab === 'pause' && (
+          <PausePage values={values} errors={errors} result={pauseResult} onResult={setPauseResult} onOpenConstants={() => togglePanel(true)} />
         )}
       </main>
     </div>

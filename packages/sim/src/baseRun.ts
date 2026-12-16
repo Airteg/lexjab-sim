@@ -57,8 +57,18 @@ export interface BaseRunResult {
   readonly units: readonly BaseUnitReport[];
 }
 
+/** Options of a base run for the pause experiment (TZ-07). Without them the run is the plain TZ-06 run. */
+export interface BaseRunOptions {
+  /** No lessons on days start … start + length − 1; time goes on, memory forgets (TZ-07 §3). */
+  readonly pause?: { readonly start: number; readonly length: number };
+  /** Called before the first lesson of a day (also on pause days). */
+  readonly onDayStart?: (day: number, base: Base) => void;
+  /** Called after the day report is made (also on pause days). */
+  readonly onDayEnd?: (day: number, base: Base) => void;
+}
+
 /** Runs one base (TZ-06 §10). Same values and seed give the same result. */
-export function runBase(values: ConstantValues, seed: number = values.BASE_SEED): BaseRunResult {
+export function runBase(values: ConstantValues, seed: number = values.BASE_SEED, opts: BaseRunOptions = {}): BaseRunResult {
   const errors = validateValues(values);
   if (errors.length > 0) throw new RunError(errors.join('; '));
 
@@ -78,13 +88,16 @@ export function runBase(values: ConstantValues, seed: number = values.BASE_SEED)
   const days: DayReport[] = [];
 
   // Step 2: every lesson of every day; stop after the last lesson of day BASE_DAYS − 1 (TZ-06 §10).
+  const pause = opts.pause;
   for (let day = 0; day < values.BASE_DAYS; day++) {
+    opts.onDayStart?.(day, base);
     const due = base.units.reduce((n, u) => n + (isDue(u, day) ? 1 : 0), 0);
     let done = 0;
     let success = 0;
     let tests = 0;
     let empty = 0;
-    for (let lesson = 1; lesson <= settings.lessonsPerDay; lesson++) {
+    const paused = pause !== undefined && day >= pause.start && day < pause.start + pause.length;
+    for (let lesson = 1; lesson <= (paused ? 0 : settings.lessonsPerDay); lesson++) {
       const now: Moment = { day, lesson };
       base = nextBaseLesson(base, now);
       empty += settings.unitsPerLesson - base.introItems.length - base.lessonItems.length;
@@ -138,6 +151,7 @@ export function runBase(values: ConstantValues, seed: number = values.BASE_SEED)
       plannerShare: learner.trueR !== null && introduced > 0 ? plannerOk / introduced : null,
       trueShare: learner.trueR !== null && introduced > 0 ? trueOk / introduced : null,
     });
+    opts.onDayEnd?.(day, base);
   }
 
   return {
