@@ -73,3 +73,5 @@ export { runAny, runBase } from './baseRun.ts';
 export type { AnyRunResult, BaseRunResult, BaseUnitReport, DayReport } from './baseRun.ts';
 export { R_PROFILE_IDS, guaranteed, profileValues, runDeckSeries } from './series.ts';
 export type { RProfileId, SeriesProfileResult, SeriesResult, SeriesRules, SeriesStat } from './series.ts';
+export { ConditionsError, parseConditions } from './conditions.ts';
+export type { ConditionsFile, LoadedConditions } from './conditions.ts';
