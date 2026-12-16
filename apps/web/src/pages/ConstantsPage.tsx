@@ -8,15 +8,17 @@ import {
   LEARNER_METHODS,
   R_PROFILES,
   REGISTRY,
+  ConditionsError,
   isRelevant,
   learnerSpec,
+  parseConditions,
 } from '@lexjab/sim';
 import type { ConstantDef, ConstantGroup, ConstantValues } from '@lexjab/sim';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChanceTable } from '../components/ChanceTable.tsx';
 import { InfoButton, Paragraphs, specUrl } from '../components/InfoButton.tsx';
-import { isChanged, valueText } from '../lib/deviation.ts';
+import { deviations, isChanged, valueText } from '../lib/deviation.ts';
 import { loadPanelTab, loadParamsOpen, savePanelTab, saveParamsOpen } from '../lib/sidebar.ts';
 import type { PanelTab } from '../lib/sidebar.ts';
 import { parseNumber } from '../lib/format.ts';
@@ -302,8 +304,40 @@ function changedCount(cards: readonly (ConstantGroup | 'chances')[], values: Con
   return REGISTRY.filter((d) => cards.includes(d.group) && isRelevant(d, values) && isChanged(d.key, values)).length;
 }
 
+/** Result of «Завантажити умови»: what was loaded, or why nothing was. */
+type LoadMessage = { ok: true; lines: string[] } | { ok: false; lines: string[] };
+
+/** Reads a conditions file (TZ-02 §7.1); every constant changes at once, or none. */
+async function readConditions(file: File): Promise<{ values: ConstantValues | null; message: LoadMessage }> {
+  let json: unknown;
+  try {
+    json = JSON.parse(await file.text());
+  } catch {
+    return { values: null, message: { ok: false, lines: [`Умови не завантажено: «${file.name}» — не JSON.`] } };
+  }
+  try {
+    const r = parseConditions(json);
+    const n = deviations(r.values).length;
+    const lines = [`Завантажено «${r.name ?? file.name}» (${file.name}): ${n === 0 ? 'усі константи за нормою' : `відхилень від норми — ${n}`}.`];
+    if (r.description) lines.push(r.description);
+    if (r.skipped.length > 0) lines.push(`Пропущено константи, яких уже немає: ${r.skipped.join(', ')}.`);
+    return { values: r.values, message: { ok: true, lines } };
+  } catch (e) {
+    const problems = e instanceof ConditionsError ? e.problems : [String(e)];
+    return { values: null, message: { ok: false, lines: [`Умови не завантажено (${file.name}), константи не змінено:`, ...problems] } };
+  }
+}
+
 export function ConstantsPage({ values, errors, onChange }: Props) {
   const [tab, setTab] = useState<PanelTab>(loadPanelTab);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [loadMessage, setLoadMessage] = useState<LoadMessage | null>(null);
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    const r = await readConditions(file);
+    if (r.values) onChange(r.values);
+    setLoadMessage(r.message);
+  };
   const current = PANEL_TABS.find((t) => t.id === tab) ?? PANEL_TABS[0]!;
   const pick = (t: PanelTab) => {
     setTab(t);
@@ -312,8 +346,36 @@ export function ConstantsPage({ values, errors, onChange }: Props) {
   return (
     <div>
       <div className="toolbar">
-        <button onClick={() => onChange({ ...DEFAULT_VALUES })}>Скинути все до норми</button>
+        <button
+          onClick={() => {
+            onChange({ ...DEFAULT_VALUES });
+            setLoadMessage(null);
+          }}
+        >
+          Скинути все до норми
+        </button>
+        <button onClick={() => fileRef.current?.click()} title="JSON з умовами: константи з файлу, решта — за нормою. Підходить і файл прогону чи серії.">
+          Завантажити умови
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            void onFile(e.target.files?.[0]);
+            // Allow loading the same file again.
+            e.target.value = '';
+          }}
+        />
       </div>
+      {loadMessage && (
+        <div className={loadMessage.ok ? 'load-ok' : 'errors'}>
+          {loadMessage.lines.map((l) => (
+            <div key={l}>{l}</div>
+          ))}
+        </div>
+      )}
       {errors.length > 0 && (
         <div className="errors">
           {errors.map((e) => (
