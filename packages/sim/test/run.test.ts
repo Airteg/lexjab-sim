@@ -179,6 +179,9 @@ describe('TZ-05 §12 deck series', () => {
     expect(calls).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     expect(s).toMatchObject({ runs: 5, baseSeed: 11, percentile: 90, rules: 'current', algorithmVersion: ALGORITHM_VERSION, simVersion: SIM_VERSION });
     expect(runDeckSeries(values, 'current')).toEqual(s);
+    // The JSON records the effective constants: the 0.7.0 switches for a v070 series.
+    expect(s.values).toEqual(values);
+    expect(runDeckSeries({ ...values, RUNS: 1 }, 'v070').values).toEqual({ ...values, RUNS: 1, ...RULES_0_7_0 });
     // Each profile's numbers are those of its runs.
     const pv = profileValues(values, 'average', 'current');
     const shares = Array.from({ length: 5 }, (_, i) => (runDeck(pv, 11 + i).trueReadiness?.readyCount ?? 0) / 6);

@@ -39,7 +39,7 @@ export interface SeriesResult {
   readonly algorithmVersion: string;
   readonly simVersion: string;
   readonly rules: SeriesRules;
-  /** Constants of the series; the learner parameters are replaced by each profile. */
+  /** Effective constants of the series (with the 0.7.0 switches for `v070`); the learner parameters are replaced by each profile. */
   readonly values: ConstantValues;
   readonly runs: number;
   readonly baseSeed: number;
@@ -117,7 +117,7 @@ export function runDeckSeries(
     algorithmVersion: ALGORITHM_VERSION,
     simVersion: SIM_VERSION,
     rules,
-    values: { ...values },
+    values: rules === 'v070' ? { ...values, ...RULES_0_7_0 } : { ...values },
     runs: values.RUNS,
     baseSeed: values.BASE_SEED,
     percentile: values.PERCENTILE,
