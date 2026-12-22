@@ -1,5 +1,5 @@
 // One run of a deadline deck (TZ-05 §11): deck engine of core + a learner model, from the first lesson to the deadline.
-import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, lastLessonDay, nextLesson } from '@lexjab/core';
+import { ALGORITHM_VERSION, applyGrade, createDeck, deckReport, introduceUnit, lastLessonDay, nextLesson } from '@lexjab/core';
 import type { Deck, DeckReport, FsrsRating, Grade, Moment } from '@lexjab/core';
 import { learnerFromSpec } from './learners.ts';
 import type { GradeFn, LearnerSpec } from './learners.ts';
@@ -107,7 +107,9 @@ export function runDeck(values: ConstantValues, seed: number = values.BASE_SEED)
     for (let lesson = 1; lesson <= settings.lessonsPerDay; lesson++) {
       const now: Moment = { day, lesson };
       deck = nextLesson(deck, now);
+      // The simulated learner never breaks a lesson off: every new unit is shown (TZ-08 §13).
       for (const id of deck.introItems) {
+        deck = introduceUnit(deck, id);
         const u = unitOf(deck, id);
         journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: u?.fsrs.d ?? null, s: u?.fsrs.s ?? null, sameDay: false });
       }

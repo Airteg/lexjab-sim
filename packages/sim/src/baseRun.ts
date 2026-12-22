@@ -1,5 +1,5 @@
 // One run of the global base (TZ-06 §9–§10): base engine of core + a learner model, days 0 .. BASE_DAYS − 1.
-import { ALGORITHM_VERSION, applyBaseGrade, createBase, fsrsRetrievability, isDue, nextBaseLesson } from '@lexjab/core';
+import { ALGORITHM_VERSION, applyBaseGrade, createBase, fsrsRetrievability, introduceUnit, isDue, nextBaseLesson } from '@lexjab/core';
 import type { Base, Moment } from '@lexjab/core';
 import { baseFsrsParams, baseSettings, learnerSpec, validateValues } from './registry.ts';
 import type { ConstantValues } from './registry.ts';
@@ -101,7 +101,9 @@ export function runBase(values: ConstantValues, seed: number = values.BASE_SEED,
       const now: Moment = { day, lesson };
       base = nextBaseLesson(base, now);
       empty += settings.unitsPerLesson - base.introItems.length - base.lessonItems.length;
+      // The simulated learner never breaks a lesson off: every new unit is shown (TZ-08 §13).
       for (const id of base.introItems) {
+        base = introduceUnit(base, id);
         journal.push({ itemId: id, type: 'intro', button: null, day, lesson, rules, rating: null, d: null, s: null });
       }
       for (const id of base.lessonItems) {

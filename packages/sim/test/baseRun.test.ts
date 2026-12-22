@@ -53,7 +53,7 @@ describe('TZ-06 §9–§10 base run', () => {
     const introByDay = new Map<number, number>();
     for (const e of r.journal) if (e.type === 'intro') introByDay.set(e.day, (introByDay.get(e.day) ?? 0) + 1);
     expect(Math.max(...introByDay.values())).toBeLessThanOrEqual(8);
-    expect(r.journal[0]?.rules).toBe('0.8.0/hard/а');
+    expect(r.journal[0]?.rules).toBe('0.9.0/hard/а');
   });
 
   it('desired retention changes the FSRS due day', () => {
