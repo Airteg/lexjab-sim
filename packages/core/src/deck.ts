@@ -1,9 +1,10 @@
-// Deadline deck engine (spec: doc/tz-05-core-deck.md, algorithm 0.8.0: same-day repeats, control day, deadline-day lessons, ready days).
+// Deadline deck engine (spec: doc/tz-05-core-deck.md; doc/tz-08-core-base-and-deck.md: start day, suspended units, plan change, units shown one by one).
 // Pure: no Date, no Math.random. Moments come from the caller; FSRS fuzz must stay off (TZ-05 §1).
 import { CoreError } from './errors.ts';
 import { DEFAULT_FSRS_PARAMS, createFsrsUnit, fsrsRetrievability, fsrsReview } from './fsrs.ts';
 import type { FsrsParams, FsrsRating, FsrsUnit, Moment } from './fsrs.ts';
 import type { Grade } from './types.ts';
+import { STATE_VERSION } from './version.ts';
 
 /**
  * Button → FSRS mapping (TZ-05 §6.1, decision 08.12): «1» = Again, «5» = Easy; «3» = Hard (norm) or Good.
@@ -28,8 +29,9 @@ export const BUTTON_MAPS: Readonly<Record<ButtonMap, Readonly<Record<Grade, Fsrs
 /** Settings of a deck: learner settings plus algorithm constants of TZ-05 §4. */
 export interface DeckSettings {
   readonly unitsPerLesson: number;
+  /** The caller's daily norm. The engine uses it only for «no new units in the last lesson of the last day» (TZ-08 §10). */
   readonly lessonsPerDay: number;
-  /** Deadline day number; lessons run on days 0 .. deadlineDays − 1 (TZ-05 §3). */
+  /** Days from the start day of the deck to the deadline day (TZ-05 §3, TZ-08 §2). */
   readonly deadlineDays: number;
   /** Goal: percent of ready units, one of DECK_GOAL_OPTIONS. */
   readonly deckGoal: number;
@@ -59,7 +61,7 @@ export type DeadlineDayLessons = 'none' | 'all';
 export const DEFAULT_DECK_SETTINGS: DeckSettings = Object.freeze({
   unitsPerLesson: 5,
   lessonsPerDay: 5,
-  deadlineDays: 21,
+  deadlineDays: 14,
   deckGoal: 90,
   readyR: 0.9,
   newPerDay: 8,
@@ -78,7 +80,7 @@ export interface RoundUnit {
   readonly itemId: string;
   /** Scheduler FSRS state (TZ-03 §5). */
   readonly fsrs: FsrsUnit;
-  /** Moment of introduction; null = new unit. */
+  /** Moment the learner saw the unit for the first time (TZ-08 §5); null = new unit. */
   readonly introduced: Moment | null;
   /** Unit is in a round. Set on introduction, so an introduced, not yet tested unit is in step 1 of TZ-05 §7. */
   readonly inRound: boolean;
@@ -95,6 +97,8 @@ export interface DeckUnit extends RoundUnit {
   readonly queueFsrs: FsrsUnit;
   /** Days after the introduction day whose first test was «3» or «5» (TZ-05 §2, READY_DAYS). */
   readonly successDays: number;
+  /** Suspended by the learner until the deadline: in no lesson, not in the goal (TZ-08 §7). */
+  readonly suspended: boolean;
 }
 
 /** Last grade applied by applyGrade, for the journal (TZ-05 §11). */
@@ -109,10 +113,15 @@ export interface AppliedGrade {
 
 /** Deck state (TZ-05 §5.2). Plain JSON-friendly object; operations never mutate it. */
 export interface Deck {
+  /** Format version of the saved state (TZ-08 §12). */
+  readonly stateVersion: number;
+  /** Learner day the deck was created on; days are counted from day 0 of the learner, not of the deck (TZ-08 §2). */
+  readonly startDay: number;
   readonly units: readonly DeckUnit[];
   readonly settings: DeckSettings;
   readonly fsrsParams: FsrsParams;
   readonly now: Moment | null;
+  /** New units to show in this lesson; a unit becomes introduced only by introduceUnit (TZ-08 §5). */
   readonly introItems: readonly string[];
   readonly lessonItems: readonly string[];
   readonly graded: readonly string[];
@@ -120,17 +129,19 @@ export interface Deck {
   readonly lastApplied: AppliedGrade | null;
 }
 
-/** Creates a deck of new units (TZ-05 §5). */
+/** Creates a deck of new units with day 0 as the start day (TZ-05 §5): the simulator's deck. The app uses createDeckFromBase (TZ-08 §6). */
 export function createDeck(
   itemIds: readonly string[],
   settings: DeckSettings = DEFAULT_DECK_SETTINGS,
   fsrsParams: FsrsParams = DEFAULT_FSRS_PARAMS,
 ): Deck {
-  checkSettings(settings);
+  checkDeckSettings(settings);
   if (fsrsParams.fuzz) throw new CoreError('INVALID_DECK', 'Deck engine needs FSRS fuzz off (TZ-05 §1)');
   if (itemIds.length === 0) throw new CoreError('INVALID_DECK', 'Deck is empty');
   if (new Set(itemIds).size !== itemIds.length) throw new CoreError('INVALID_DECK', 'Duplicate item ids');
   return {
+    stateVersion: STATE_VERSION,
+    startDay: 0,
     units: itemIds.map((itemId) => ({
       itemId,
       fsrs: createFsrsUnit(),
@@ -142,6 +153,7 @@ export function createDeck(
       tests: 0,
       queueFsrs: createFsrsUnit(),
       successDays: 0,
+      suspended: false,
     })),
     settings,
     fsrsParams,
@@ -154,14 +166,19 @@ export function createDeck(
   };
 }
 
+/** Deadline day in learner days (TZ-08 §2). */
+export function deadlineDay(deck: Deck): number {
+  return deck.startDay + deck.settings.deadlineDays;
+}
+
 /** R(deadline) of a unit by the scheduler state (TZ-05 §2). */
 export function deadlineR(deck: Deck, unit: DeckUnit): number {
-  return fsrsRetrievability(unit.fsrs, deck.settings.deadlineDays, deck.fsrsParams);
+  return fsrsRetrievability(unit.fsrs, deadlineDay(deck), deck.fsrsParams);
 }
 
 /** R(deadline) by the shadow state: the queue key (TZ-05 §6.4, §8). */
 export function queueR(deck: Deck, unit: DeckUnit): number {
-  return fsrsRetrievability(unit.queueFsrs, deck.settings.deadlineDays, deck.fsrsParams);
+  return fsrsRetrievability(unit.queueFsrs, deadlineDay(deck), deck.fsrsParams);
 }
 
 /** Ready: R(deadline) >= READY_R and at least READY_DAYS success days (TZ-05 §2). */
@@ -169,26 +186,22 @@ export function isReady(deck: Deck, unit: DeckUnit): boolean {
   return deadlineR(deck, unit) >= deck.settings.readyR && unit.successDays >= deck.settings.readyDays;
 }
 
-/** Last day with lessons: the deadline day itself when it has lessons (TZ-05 §3). */
+/** Last day with lessons, counted from the start day: the deadline day itself when it has lessons (TZ-05 §3). */
 export function lastLessonDay(st: DeckSettings): number {
   return st.deadlineDayLessons === 'all' ? st.deadlineDays : st.deadlineDays - 1;
 }
 
-/** Composes the lesson at `now` (TZ-05 §7). */
+/**
+ * Composes the lesson at `now` (TZ-05 §7). New units are only listed in introItems; introduceUnit marks them when shown (TZ-08 §5).
+ * The lesson number has no upper bound: the daily norm belongs to the caller (TZ-08 §10).
+ */
 export function nextLesson(deck: Deck, now: Moment): Deck {
   const st = deck.settings;
-  const lastDay = lastLessonDay(st);
-  if (
-    !Number.isInteger(now.day) ||
-    !Number.isInteger(now.lesson) ||
-    now.day < 0 ||
-    now.day > lastDay ||
-    now.lesson < 1 ||
-    now.lesson > st.lessonsPerDay
-  ) {
+  const lastDay = deck.startDay + lastLessonDay(st);
+  if (!Number.isInteger(now.day) || !Number.isInteger(now.lesson) || now.day < deck.startDay || now.day > lastDay || now.lesson < 1) {
     throw new CoreError(
       'INVALID_MOMENT',
-      `Lesson must be on days 0..${lastDay}, lessons 1..${st.lessonsPerDay}; got day ${now.day}, lesson ${now.lesson}`,
+      `Lesson must be on days ${deck.startDay}..${lastDay}, lesson >= 1; got day ${now.day}, lesson ${now.lesson}`,
     );
   }
   const prev = deck.now;
@@ -200,8 +213,10 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
   // A new day resets the shadow queue state to the scheduler state (TZ-05 §6.4).
   const units = newDay ? deck.units.map((u) => (u.queueFsrs === u.fsrs ? u : { ...u, queueFsrs: u.fsrs })) : deck.units;
   const cur: Deck = newDay ? { ...deck, units } : deck;
+  // Suspended units take part in no step (TZ-08 §7).
+  const live = units.filter((u) => !u.suspended);
 
-  const r = new Map(units.map((u) => [u.itemId, queueR(cur, u)]));
+  const r = new Map(live.map((u) => [u.itemId, queueR(cur, u)]));
   const pos = new Map(units.map((u, i) => [u.itemId, i]));
   const order = (a: DeckUnit, b: DeckUnit) => compareQueue(a, b, r, pos);
   const testedToday = (u: DeckUnit) => u.lastTest !== null && u.lastTest.day === now.day;
@@ -211,12 +226,12 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
 
   // Step 1: new units from the first lesson of the day until the daily limit; an introduction takes a slot
   // (decisions 07.12 evening: 3, 4А). None in the last lesson before the deadline (decision 9) or when fewer than N days are left.
-  const lastLesson = now.day === lastDay && now.lesson === st.lessonsPerDay;
-  const daysLeft = st.deadlineDays - now.day;
+  const lastLesson = now.day === lastDay && now.lesson >= st.lessonsPerDay;
+  const daysLeft = deadlineDay(deck) - now.day;
   let intro: DeckUnit[] = [];
   if (!lastLesson && daysLeft >= st.newMinDays) {
     const k = Math.min(free, st.newPerDay - introducedToday);
-    if (k > 0) intro = units.filter((u) => u.introduced === null).slice(0, k);
+    if (k > 0) intro = live.filter((u) => u.introduced === null).slice(0, k);
   }
   free -= intro.length;
 
@@ -224,39 +239,37 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
   if (st.finalCheck && now.day === lastDay) {
     // Control day (TZ-05 §7, decision 15.12): every introduced unit not tested today, ready or not, in or out of a round,
     // goes first, by the queue; then round units already tested today; then same-day repeats.
-    const notToday = units.filter((u) => u.introduced !== null && !testedToday(u)).sort(order).slice(0, free);
+    const notToday = live.filter((u) => u.introduced !== null && !testedToday(u)).sort(order).slice(0, free);
     free -= notToday.length;
-    const roundToday = units.filter((u) => u.inRound && u.introduced !== null && testedToday(u)).sort(order).slice(0, free);
+    const roundToday = live.filter((u) => u.inRound && u.introduced !== null && testedToday(u)).sort(order).slice(0, free);
     free -= roundToday.length;
-    const repeats = units.filter((u) => outOfRound(u) && testedToday(u)).sort(order).slice(0, free);
+    const repeats = live.filter((u) => outOfRound(u) && testedToday(u)).sort(order).slice(0, free);
     picked = [...notToday, ...roundToday, ...repeats];
   } else {
     // Step 2: round units introduced before this lesson. Step 3: review units, not ready, not tested today.
-    const round = units.filter((u) => u.inRound && u.introduced !== null).sort(order);
-    const review = units.filter((u) => outOfRound(u) && !ready(u) && !testedToday(u)).sort(order);
+    const round = live.filter((u) => u.inRound && u.introduced !== null).sort(order);
+    const review = live.filter((u) => outOfRound(u) && !ready(u) && !testedToday(u)).sort(order);
     const taken = [...round, ...review].slice(0, free);
     free -= taken.length;
 
     // Step 4: ready units not tested today.
-    const readyFill = units.filter((u) => outOfRound(u) && ready(u) && !testedToday(u)).sort(order).slice(0, free);
+    const readyFill = live.filter((u) => outOfRound(u) && ready(u) && !testedToday(u)).sort(order).slice(0, free);
     free -= readyFill.length;
 
     // Step 5: units already tested today fill what is left, so slots do not stay empty (decision 07.12 evening: 2).
     // Step 6: otherwise the lesson is shorter.
-    const repeats = units.filter((u) => outOfRound(u) && testedToday(u)).sort(order).slice(0, free);
+    const repeats = live.filter((u) => outOfRound(u) && testedToday(u)).sort(order).slice(0, free);
     picked = [...taken, ...readyFill, ...repeats];
   }
 
-  const introIds = new Set(intro.map((u) => u.itemId));
-  const at: Moment = { day: now.day, lesson: now.lesson };
   return {
     ...cur,
-    units: units.map((u) => (introIds.has(u.itemId) ? { ...u, introduced: at, inRound: true, streak5: 0, roundFails: 0 } : u)),
-    now: at,
+    units,
+    now: { day: now.day, lesson: now.lesson },
     introItems: intro.map((u) => u.itemId),
     lessonItems: picked.map((u) => u.itemId),
     graded: [],
-    introducedToday: introducedToday + intro.length,
+    introducedToday,
     lastApplied: null,
   };
 }
@@ -378,6 +391,52 @@ export function applyGrade(deck: Deck, itemId: string, button: Grade): Deck {
   };
 }
 
+/** Suspends a unit until the deadline or brings it back to the deck (TZ-08 §7). Its state does not change. */
+export function setUnitSuspended(deck: Deck, itemId: string, suspended: boolean): Deck {
+  const i = deck.units.findIndex((u) => u.itemId === itemId);
+  const unit = deck.units[i];
+  if (unit === undefined) throw new CoreError('INVALID_DECK', `Unit ${itemId} is not in the deck`);
+  if (unit.suspended === suspended) return deck;
+  const units = deck.units.slice();
+  units[i] = { ...unit, suspended };
+  return { ...deck, units, ...(suspended ? withoutPending(deck, itemId) : {}) };
+}
+
+/** Lesson lists without a unit that left the lesson before it was shown or graded, so the lesson can be finished (TZ-08 §4, §7). */
+export function withoutPending(
+  state: { readonly units: readonly RoundUnit[]; readonly introItems: readonly string[]; readonly lessonItems: readonly string[]; readonly graded: readonly string[] },
+  itemId: string,
+): { readonly introItems: readonly string[]; readonly lessonItems: readonly string[] } {
+  const isNew = state.units.some((u) => u.itemId === itemId && u.introduced === null);
+  return {
+    introItems: isNew ? state.introItems.filter((id) => id !== itemId) : state.introItems,
+    lessonItems: state.graded.includes(itemId) ? state.lessonItems : state.lessonItems.filter((id) => id !== itemId),
+  };
+}
+
+/** Learner's plan of a deck (TZ-08 §8). */
+export interface DeckPlan {
+  readonly unitsPerLesson?: number;
+  readonly lessonsPerDay?: number;
+  /** Can only grow: the deadline may be extended, not brought closer. */
+  readonly deadlineDays?: number;
+}
+
+/** Changes the plan from the next composed lesson on; the current lesson stays (TZ-08 §8). */
+export function changeDeckPlan(deck: Deck, plan: DeckPlan): Deck {
+  const settings: DeckSettings = {
+    ...deck.settings,
+    unitsPerLesson: plan.unitsPerLesson ?? deck.settings.unitsPerLesson,
+    lessonsPerDay: plan.lessonsPerDay ?? deck.settings.lessonsPerDay,
+    deadlineDays: plan.deadlineDays ?? deck.settings.deadlineDays,
+  };
+  checkDeckSettings(settings);
+  if (settings.deadlineDays < deck.settings.deadlineDays) {
+    throw new CoreError('INVALID_DECK', `Deadline can only be extended: ${deck.settings.deadlineDays} -> ${settings.deadlineDays} days`);
+  }
+  return { ...deck, settings };
+}
+
 /** Per-unit line of the readiness report (TZ-05 §10). */
 export interface UnitReport {
   readonly itemId: string;
@@ -390,10 +449,13 @@ export interface UnitReport {
   readonly tests: number;
   /** Days with a successful first test after the introduction day (TZ-05 §2). */
   readonly successDays: number;
+  readonly suspended: boolean;
 }
 
+/** Counts and the share cover units that are not suspended (TZ-08 §7). */
 export interface DeckReport {
   readonly units: readonly UnitReport[];
+  readonly suspendedCount: number;
   readonly readyCount: number;
   readonly readyShare: number;
   readonly goalReached: boolean;
@@ -413,14 +475,17 @@ export function deckReport(deck: Deck): DeckReport {
       introduced: u.introduced !== null,
       tests: u.tests,
       successDays: u.successDays,
+      suspended: u.suspended,
     };
   });
-  const readyCount = units.filter((u) => u.ready).length;
-  const readyShare = readyCount / units.length;
-  return { units, readyCount, readyShare, goalReached: readyShare * 100 >= deck.settings.deckGoal - 1e-9 };
+  const live = units.filter((u) => !u.suspended);
+  const readyCount = live.filter((u) => u.ready).length;
+  // All units suspended: nothing is ready, the goal is not reached.
+  const readyShare = live.length === 0 ? 0 : readyCount / live.length;
+  return { units, suspendedCount: units.length - live.length, readyCount, readyShare, goalReached: readyShare * 100 >= deck.settings.deckGoal - 1e-9 };
 }
 
-function checkSettings(s: DeckSettings): void {
+export function checkDeckSettings(s: DeckSettings): void {
   const int = (v: number, min: number, max = Infinity) => Number.isInteger(v) && v >= min && v <= max;
   const bad: string[] = [];
   if (!int(s.unitsPerLesson, 1)) bad.push('unitsPerLesson');

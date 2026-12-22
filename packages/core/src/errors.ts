@@ -8,7 +8,9 @@ export type CoreErrorCode =
   | 'INVALID_BASE'
   | 'INVALID_BUTTON'
   | 'NOT_IN_LESSON'
-  | 'ALREADY_GRADED';
+  | 'ALREADY_GRADED'
+  | 'ALREADY_INTRODUCED'
+  | 'UNSUPPORTED_STATE';
 
 export class CoreError extends Error {
   readonly code: CoreErrorCode;

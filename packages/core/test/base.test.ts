@@ -7,12 +7,18 @@ import {
   applyBaseGrade,
   createBase,
   fsrsRetrievability,
+  introduceUnit,
   isDue,
-  nextBaseLesson,
+  nextBaseLesson as composeBaseLesson,
 } from '../src/index.ts';
 import type { Base, BaseSettings, BaseUnit, Grade, Moment } from '../src/index.ts';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `U${i}`);
+/** A lesson whose new units are all shown (TZ-08 §5): the examples of TZ-06 never break a lesson off. */
+const nextBaseLesson = (b: Base, now: Moment): Base => {
+  const next = composeBaseLesson(b, now);
+  return next.introItems.reduce((acc, id) => introduceUnit(acc, id), next);
+};
 const unit = (b: Base, id: string) => b.units.find((u) => u.itemId === id) as BaseUnit;
 
 /** Button for a test: unit id and how many tests the unit had before this one. */
@@ -72,7 +78,6 @@ describe('TZ-06 §4 constants', () => {
     expect(codeOf(() => createBase(ids(2), DEFAULT_BASE_SETTINGS, { ...DEFAULT_FSRS_PARAMS, fuzz: true }))).toBe('INVALID_BASE');
     expect(codeOf(() => createBase(ids(2), DEFAULT_BASE_SETTINGS, { ...DEFAULT_FSRS_PARAMS, desiredRetention: 1 }))).toBe('INVALID_BASE');
     expect(codeOf(() => createBase(['U0', 'U0']))).toBe('INVALID_BASE');
-    expect(codeOf(() => createBase([]))).toBe('INVALID_BASE');
   });
 });
 
@@ -181,7 +186,7 @@ describe('TZ-06 §7 rules', () => {
     const b = nextBaseLesson(createBase(ids(1)), { day: 3, lesson: 2 });
     expect(codeOf(() => nextBaseLesson(b, { day: 3, lesson: 2 }))).toBe('TIME_REVERSED');
     expect(codeOf(() => nextBaseLesson(b, { day: 2, lesson: 5 }))).toBe('TIME_REVERSED');
-    expect(codeOf(() => nextBaseLesson(b, { day: 4, lesson: 6 }))).toBe('INVALID_MOMENT');
+    expect(codeOf(() => nextBaseLesson(b, { day: 4, lesson: 0 }))).toBe('INVALID_MOMENT');
   });
 
   it('does not mutate the input', () => {

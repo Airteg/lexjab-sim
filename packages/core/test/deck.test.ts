@@ -6,11 +6,12 @@ import {
   applyGrade,
   createDeck,
   deckReport,
+  introduceUnit,
   isReady,
   lastLessonDay,
-  nextLesson,
+  nextLesson as composeLesson,
 } from '../src/index.ts';
-import type { Deck, DeckSettings, DeckUnit, Grade } from '../src/index.ts';
+import type { Deck, DeckSettings, DeckUnit, Grade, Moment } from '../src/index.ts';
 
 /**
  * Rules of algorithm 0.7.0: the 15.12 switches off (TZ-05 §13: examples 1–4 and the older rule tests run with them).
@@ -19,6 +20,11 @@ import type { Deck, DeckSettings, DeckUnit, Grade } from '../src/index.ts';
 const LEGACY: DeckSettings = { ...DEFAULT_DECK_SETTINGS, sameDayFsrs: true, finalCheck: false, deadlineDayLessons: 'none', readyDays: 0 };
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `U${i}`);
+/** A lesson whose new units are all shown (TZ-08 §5): the examples of TZ-05 never break a lesson off. */
+const nextLesson = (deck: Deck, now: Moment): Deck => {
+  const next = composeLesson(deck, now);
+  return next.introItems.reduce((acc, id) => introduceUnit(acc, id), next);
+};
 const unit = (deck: Deck, id: string) => deck.units.find((u) => u.itemId === id) as DeckUnit;
 
 /** Button for a test: unit id and how many tests the unit had before this one. */
@@ -66,7 +72,7 @@ describe('TZ-05 §4 constants', () => {
     expect(DEFAULT_DECK_SETTINGS).toEqual({
       unitsPerLesson: 5,
       lessonsPerDay: 5,
-      deadlineDays: 21,
+      deadlineDays: 14,
       deckGoal: 90,
       readyR: 0.9,
       newPerDay: 8,
@@ -266,7 +272,7 @@ describe('TZ-05 §7 lesson composition', () => {
     const deck = createDeck(ids(2), { ...LEGACY, lessonsPerDay: 2, deadlineDays: 2 });
     expect(codeOf(() => nextLesson(deck, { day: 2, lesson: 1 }))).toBe('INVALID_MOMENT');
     expect(codeOf(() => nextLesson(deck, { day: 0, lesson: 0 }))).toBe('INVALID_MOMENT');
-    expect(codeOf(() => nextLesson(deck, { day: 0, lesson: 3 }))).toBe('INVALID_MOMENT');
+    expect(codeOf(() => nextLesson(deck, { day: 0, lesson: 3 }))).toBeUndefined(); // above the daily norm: allowed (TZ-08 §10)
     const d1 = nextLesson(deck, { day: 1, lesson: 1 });
     expect(codeOf(() => nextLesson(d1, { day: 1, lesson: 1 }))).toBe('TIME_REVERSED');
     expect(codeOf(() => nextLesson(d1, { day: 0, lesson: 2 }))).toBe('TIME_REVERSED');
