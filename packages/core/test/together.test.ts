@@ -175,6 +175,29 @@ describe('TZ-08 §15 control examples', () => {
     // Only R(deadline) is counted anew.
     expect(longer.units.map((u) => u.fsrs)).toEqual(deck.units.map((u) => u.fsrs));
   });
+
+  it('example 6: a unit already tested in the base today', () => {
+    const b = run(base(2, 2), [[0, 1], [1, 1]]).base;
+    const d0 = createDeckFromBase(b, ['U0'], 1, deckSettings({ unitsPerLesson: 1, deadlineDays: 4 }));
+    const d1 = playDeck(d0, 1, 2).deck;
+    expect(d1.lastApplied).toEqual({ itemId: 'U0', button: 5, rating: null, sameDay: true });
+    expect(dUnit(d1, 'U0')).toMatchObject({ successDays: 0, fsrs: { s: 8.2956 } });
+    const d2 = playDeck(d1, 2, 1).deck;
+    expect(dUnit(d2, 'U0')).toMatchObject({ successDays: 1, fsrs: { s: 18.0149 } });
+  });
+
+  it('example 7: everything an operation changed must be saved', () => {
+    const b = addUnits(run(base(3, 2), [[0, 1], [0, 2], [1, 1], [1, 2]]).base, ['U3']);
+    let d = createDeckFromBase(b, ['U1', 'U2', 'U3'], 10, deckSettings({ unitsPerLesson: 2, lessonsPerDay: 2, deadlineDays: 2 }));
+    d = playDeck(playDeck(d, 10, 1).deck, 10, 2).deck;
+    const next = nextLesson(d, { day: 11, lesson: 1 });
+    // Unchanged units are the same objects, so the app can find the changed ones by reference.
+    const changed = next.units.filter((u, i) => u !== d.units[i]);
+    expect(changed.map((u) => u.itemId)).toEqual(['U2', 'U3']);
+    const stored = { ...next, units: d.units.map((u) => changed.find((c) => c.itemId === u.itemId) ?? u) };
+    expect(stored).toEqual(next);
+    expect({ ...next, units: d.units }).not.toEqual(next);
+  });
 });
 
 describe('TZ-08 §3 growing base', () => {
@@ -378,6 +401,18 @@ describe('TZ-08 §8 plan', () => {
     expect(changeDeckPlan(d, { deadlineDays: 15 }).settings.deadlineDays).toBe(15);
     expect(codeOf(() => changeDeckPlan(d, { unitsPerLesson: 0 }))).toBe('INVALID_DECK');
     expect(codeOf(() => changeBasePlan(base(1, 1), { lessonsPerDay: 0 }))).toBe('INVALID_BASE');
+  });
+
+  it('days after the deadline: only an extension to today or later opens lessons', () => {
+    const d = createDeck(ids(2), deckSettings({ deadlineDays: 4 }));
+    expect(codeOf(() => nextLesson(changeDeckPlan(d, { deadlineDays: 5 }), { day: 9, lesson: 1 }))).toBe('INVALID_MOMENT');
+    expect(codeOf(() => nextLesson(changeDeckPlan(d, { deadlineDays: 9 }), { day: 9, lesson: 1 }))).toBeUndefined();
+  });
+
+  it('the plan of a deck does not reach the base', () => {
+    const b = base(3, 7, 5);
+    const d = changeDeckPlan(createDeckFromBase(b, ids(3), 0), { unitsPerLesson: 8, lessonsPerDay: 6 });
+    expect(returnDeckToBase(b, d).settings).toEqual(b.settings);
   });
 });
 
