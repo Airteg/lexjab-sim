@@ -23,6 +23,7 @@ import {
   loadDeck,
   nextBaseLesson,
   nextLesson,
+  replayLesson,
   returnDeckToBase,
   setUnitActive,
   setUnitSuspended,
@@ -498,5 +499,94 @@ describe('TZ-08 purity', () => {
     changeDeckPlan(shown, { deadlineDays: 20 });
     extraLesson(shown, 1);
     returnDeckToBase(b, shown);
+  });
+});
+
+describe('TZ-08 §10.1 replaying a lesson', () => {
+  const code = (f: () => unknown): string | undefined => {
+    try {
+      f();
+    } catch (e) {
+      return e instanceof CoreError ? e.code : 'not CoreError';
+    }
+    return undefined;
+  };
+  const prng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  /** One journal event; `day` of a lesson is mapped when the journal is replayed. */
+  type Ev = { day: number; lesson: number; run: (b: Base, day: number) => Base };
+  const history = (seed: number): { base: Base; log: Ev[] } => {
+    const rnd = prng(seed);
+    const log: Ev[] = [];
+    let base = createBase([]);
+    let added = 0;
+    const apply = (day: number, lesson: number, run: Ev['run']) => {
+      base = run(base, day);
+      log.push({ day, lesson, run });
+    };
+    for (let day = 0; day < 40; day++) {
+      if (rnd() < 0.15 && day > 0) continue;
+      if (day % 10 === 0 || added === 0) {
+        const ids = Array.from({ length: 15 }, () => `p:${++added}`);
+        apply(day, 0, (b) => addUnits(b, ids));
+      }
+      if (rnd() < 0.2) {
+        const id = `p:${1 + Math.floor(rnd() * added)}`;
+        const active = !(base.units.find((u) => u.itemId === id) as BaseUnit).active;
+        apply(day, 0, (b) => setUnitActive(b, id, active));
+      }
+      for (let lesson = 1; lesson <= 5; lesson++) {
+        const next = nextBaseLesson(base, { day, lesson });
+        const { introItems, lessonItems } = next;
+        apply(day, lesson, (b, d) => replayLesson(b, { day: d, lesson }, introItems, lessonItems));
+        expect(base).toEqual(next);
+        let left = rnd() < 0.15 ? Math.floor(rnd() * 5) : 99;
+        for (const id of introItems) if (left-- > 0) apply(day, lesson, (b) => introduceUnit(b, id));
+        for (const id of lessonItems) {
+          const x = rnd();
+          const g: Grade = x < 0.12 ? 1 : x < 0.3 ? 3 : 5;
+          if (left-- > 0) apply(day, lesson, (b) => applyBaseGrade(b, id, g));
+        }
+      }
+    }
+    return { base, log };
+  };
+
+  it('a replayed journal gives the same base', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const { base, log } = history(seed);
+      expect(log.reduce((b, e) => e.run(b, e.day), createBase([]))).toEqual(base);
+    }
+  });
+
+  it('a clock one year ahead is repaired by replaying the right days', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const { base, log } = history(seed);
+      const wrong = log.reduce((b, e) => e.run(b, e.day >= 20 ? e.day + 365 : e.day), createBase([]));
+      expect(wrong).not.toEqual(base);
+      expect(log.reduce((b, e) => e.run(b, e.day), createBase([]))).toEqual(base);
+    }
+  });
+
+  it('rejects a lesson that could not take place', () => {
+    const b0 = createBase(['a', 'b', 'c']);
+    let b = replayLesson(b0, { day: 3, lesson: 1 }, ['a', 'b'], []);
+    b = introduceUnit(b, 'a');
+    expect(code(() => replayLesson(b, { day: 2, lesson: 1 }, [], ['a']))).toBe('TIME_REVERSED');
+    expect(code(() => replayLesson(b, { day: 3, lesson: 1 }, [], ['a']))).toBe('TIME_REVERSED');
+    expect(code(() => replayLesson(b, { day: 3, lesson: 0 }, [], ['a']))).toBe('INVALID_MOMENT');
+    const next = { day: 3, lesson: 2 };
+    expect(code(() => replayLesson(b, next, ['a'], []))).toBe('ALREADY_INTRODUCED');
+    expect(code(() => replayLesson(b, next, [], ['b']))).toBe('INVALID_BASE');
+    expect(code(() => replayLesson(b, next, [], ['x']))).toBe('INVALID_BASE');
+    expect(code(() => replayLesson(b, next, ['b', 'b'], []))).toBe('INVALID_BASE');
+    expect(code(() => replayLesson(setUnitActive(b, 'a', false), next, [], ['a']))).toBe('INVALID_BASE');
+    expect(replayLesson(b, next, ['b'], ['a']).introducedToday).toBe(1);
+    expect(replayLesson(b, { day: 4, lesson: 1 }, ['b'], ['a']).introducedToday).toBe(0);
   });
 });
