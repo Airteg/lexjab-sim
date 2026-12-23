@@ -204,15 +204,8 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
       `Lesson must be on days ${deck.startDay}..${lastDay}, lesson >= 1; got day ${now.day}, lesson ${now.lesson}`,
     );
   }
-  const prev = deck.now;
-  if (prev !== null && (now.day < prev.day || (now.day === prev.day && now.lesson <= prev.lesson))) {
-    throw new CoreError('TIME_REVERSED', 'Lesson moment must be later than the previous lesson');
-  }
-  const newDay = prev === null || prev.day !== now.day;
-  const introducedToday = newDay ? 0 : deck.introducedToday;
-  // A new day resets the shadow queue state to the scheduler state (TZ-05 §6.4).
-  const units = newDay ? deck.units.map((u) => (u.queueFsrs === u.fsrs ? u : { ...u, queueFsrs: u.fsrs })) : deck.units;
-  const cur: Deck = newDay ? { ...deck, units } : deck;
+  const cur = enterDay(deck, now);
+  const { units, introducedToday } = cur;
   // Suspended units take part in no step (TZ-08 §7).
   const live = units.filter((u) => !u.suspended);
 
@@ -270,6 +263,46 @@ export function nextLesson(deck: Deck, now: Moment): Deck {
     lessonItems: picked.map((u) => u.itemId),
     graded: [],
     introducedToday,
+    lastApplied: null,
+  };
+}
+
+/** Checks that a lesson is later than the previous one and opens its day: the daily count and the shadow queue state start anew (TZ-05 §6.4, §7). */
+function enterDay(deck: Deck, now: Moment): Deck {
+  const prev = deck.now;
+  if (prev !== null && (now.day < prev.day || (now.day === prev.day && now.lesson <= prev.lesson))) {
+    throw new CoreError('TIME_REVERSED', 'Lesson moment must be later than the previous lesson');
+  }
+  if (prev !== null && prev.day === now.day) return deck;
+  return { ...deck, introducedToday: 0, units: deck.units.map((u) => (u.queueFsrs === u.fsrs ? u : { ...u, queueFsrs: u.fsrs })) };
+}
+
+/**
+ * Opens a deck lesson that has already taken place, with its known units, without composing it (TZ-08 §10.1).
+ * The deadline is not checked: after a clock repair a lesson may fall behind it.
+ */
+export function replayDeckLesson(deck: Deck, now: Moment, introItems: readonly string[], lessonItems: readonly string[]): Deck {
+  if (!Number.isInteger(now.day) || !Number.isInteger(now.lesson) || now.day < deck.startDay || now.lesson < 1) {
+    throw new CoreError('INVALID_MOMENT', `Lesson must be on a day >= ${deck.startDay}, lesson >= 1; got day ${now.day}, lesson ${now.lesson}`);
+  }
+  const cur = enterDay(deck, now);
+  const ids = [...introItems, ...lessonItems];
+  if (new Set(ids).size !== ids.length) throw new CoreError('INVALID_DECK', 'Duplicate item ids in the lesson');
+  const byId = new Map(cur.units.map((u) => [u.itemId, u]));
+  ids.forEach((id, i) => {
+    const u = byId.get(id);
+    if (u === undefined) throw new CoreError('INVALID_DECK', `Unit ${id} is not in the deck`);
+    if (u.suspended) throw new CoreError('INVALID_DECK', `Unit ${id} is suspended`);
+    const isNew = i < introItems.length;
+    if (isNew && u.introduced !== null) throw new CoreError('ALREADY_INTRODUCED', `Unit ${id} is already introduced`);
+    if (!isNew && u.introduced === null) throw new CoreError('INVALID_DECK', `Unit ${id} is tested before its introduction`);
+  });
+  return {
+    ...cur,
+    now: { day: now.day, lesson: now.lesson },
+    introItems: [...introItems],
+    lessonItems: [...lessonItems],
+    graded: [],
     lastApplied: null,
   };
 }

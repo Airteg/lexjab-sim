@@ -17,12 +17,14 @@ import {
   deadlineR,
   deckReport,
   extraLesson,
+  flawlessReport,
   fsrsRetrievability,
   introduceUnit,
   loadBase,
   loadDeck,
   nextBaseLesson,
   nextLesson,
+  replayDeckLesson,
   replayLesson,
   returnDeckToBase,
   setUnitActive,
@@ -573,6 +575,87 @@ describe('TZ-08 §10.1 replaying a lesson', () => {
     }
   });
 
+  /** A base, then a deck of its units with suspensions, plan changes and broken lessons, then back to the base. */
+  type St = { base: Base; deck: Deck | null };
+  type DeckEv = { day: number; run: (s: St, day: number) => St };
+  const deckHistory = (seed: number): { end: St; mid: St; log: DeckEv[] } => {
+    const rnd = prng(seed);
+    const log: DeckEv[] = [];
+    const ids = Array.from({ length: 30 }, (_, i) => `p:${i + 1}`);
+    let s: St = { base: createBase(ids), deck: null };
+    const apply = (day: number, run: DeckEv['run']) => {
+      s = run(s, day);
+      log.push({ day, run });
+    };
+    const press = (): Grade => {
+      const x = rnd();
+      return x < 0.15 ? 1 : x < 0.35 ? 3 : 5;
+    };
+    for (let lesson = 1; lesson <= 4; lesson++) {
+      const next = nextBaseLesson(s.base, { day: 0, lesson });
+      const { introItems, lessonItems } = next;
+      apply(0, (x, d) => ({ ...x, base: replayLesson(x.base, { day: d, lesson }, introItems, lessonItems) }));
+      for (const id of introItems) apply(0, (x) => ({ ...x, base: introduceUnit(x.base, id) }));
+      for (const id of lessonItems) {
+        const g = press();
+        apply(0, (x) => ({ ...x, base: applyBaseGrade(x.base, id, g) }));
+      }
+    }
+    const chosen = ids.slice(2, 22);
+    apply(1, (x, d) => ({ ...x, deck: createDeckFromBase(x.base, chosen, d, { ...DEFAULT_DECK_SETTINGS, deadlineDays: 6 }) }));
+    const onDeck = (day: number, f: (k: Deck, d: number) => Deck) => apply(day, (x, d) => ({ ...x, deck: f(x.deck as Deck, d) }));
+    let mid = s;
+    for (let day = 1; day <= 7; day++) {
+      if (rnd() < 0.15 && day > 1) continue;
+      if (rnd() < 0.5) {
+        const id = chosen[Math.floor(rnd() * chosen.length)] as string;
+        const suspended = !((s.deck as Deck).units.find((u) => u.itemId === id) as DeckUnit).suspended;
+        onDeck(day, (k) => setUnitSuspended(k, id, suspended));
+      }
+      if (rnd() < 0.2) onDeck(day, (k) => changeDeckPlan(k, { unitsPerLesson: 7 }));
+      for (let lesson = 1; lesson <= 5; lesson++) {
+        const next = nextLesson(s.deck as Deck, { day, lesson });
+        const { introItems, lessonItems } = next;
+        onDeck(day, (k, d) => replayDeckLesson(k, { day: d, lesson }, introItems, lessonItems));
+        expect(s.deck).toEqual(next);
+        let left = rnd() < 0.15 ? Math.floor(rnd() * 5) : 99;
+        for (const id of introItems) if (left-- > 0) onDeck(day, (k) => introduceUnit(k, id));
+        for (const id of lessonItems) {
+          const g = press();
+          if (left-- > 0) onDeck(day, (k) => applyGrade(k, id, g));
+        }
+      }
+      mid = s;
+    }
+    apply(8, (x) => ({ base: returnDeckToBase(x.base, x.deck as Deck), deck: null }));
+    return { end: s, mid, log };
+  };
+
+  it('a replayed journal with a deck gives the same base and deck', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const { end, mid, log } = deckHistory(seed);
+      const start: St = { base: createBase(Array.from({ length: 30 }, (_, i) => `p:${i + 1}`)), deck: null };
+      expect(log.slice(0, -1).reduce((s, e) => e.run(s, e.day), start)).toEqual(mid);
+      expect(log.reduce((s, e) => e.run(s, e.day), start)).toEqual(end);
+      // A clock that jumps a year ahead in the middle of the deck: the wrong days break the state, the right ones repair it.
+      const wrong = log.reduce((s, e) => e.run(s, e.day >= 4 ? e.day + 365 : e.day), start);
+      expect(wrong).not.toEqual(end);
+    }
+  });
+
+  it('a deck lesson behind the deadline can be replayed and reported', () => {
+    let deck = createDeckFromBase(createBase(['a', 'b']), ['a', 'b'], 0, { ...DEFAULT_DECK_SETTINGS, deadlineDays: 1 });
+    deck = introduceUnit(replayDeckLesson(deck, { day: 0, lesson: 1 }, ['a'], []), 'a');
+    expect(code(() => nextLesson(deck, { day: 3, lesson: 1 }))).toBe('INVALID_MOMENT');
+    deck = applyGrade(replayDeckLesson(deck, { day: 3, lesson: 1 }, [], ['a']), 'a', 5);
+    expect(deckReport(deck).units[0]?.tests).toBe(1);
+    expect(code(() => replayDeckLesson(deck, { day: 2, lesson: 1 }, [], ['a']))).toBe('TIME_REVERSED');
+    expect(code(() => replayDeckLesson(deck, { day: 4, lesson: 1 }, [], ['b']))).toBe('INVALID_DECK');
+    expect(code(() => replayDeckLesson(deck, { day: 4, lesson: 1 }, ['a'], []))).toBe('ALREADY_INTRODUCED');
+    expect(code(() => replayDeckLesson(deck, { day: 4, lesson: 1 }, [], ['x']))).toBe('INVALID_DECK');
+    expect(code(() => replayDeckLesson(setUnitSuspended(deck, 'a', true), { day: 4, lesson: 1 }, [], ['a']))).toBe('INVALID_DECK');
+  });
+
   it('rejects a lesson that could not take place', () => {
     const b0 = createBase(['a', 'b', 'c']);
     let b = replayLesson(b0, { day: 3, lesson: 1 }, ['a', 'b'], []);
@@ -588,5 +671,26 @@ describe('TZ-08 §10.1 replaying a lesson', () => {
     expect(code(() => replayLesson(setUnitActive(b, 'a', false), next, [], ['a']))).toBe('INVALID_BASE');
     expect(replayLesson(b, next, ['b'], ['a']).introducedToday).toBe(1);
     expect(replayLesson(b, { day: 4, lesson: 1 }, ['b'], ['a']).introducedToday).toBe(0);
+  });
+});
+
+describe('TZ-08 §6.4 a learner without mistakes', () => {
+  const deckOf = (n: number, deadlineDays: number): Deck =>
+    createDeck(Array.from({ length: n }, (_, i) => `u${i}`), { ...DEFAULT_DECK_SETTINGS, deadlineDays, unitsPerLesson: 5, lessonsPerDay: 5 });
+
+  it('a deck too large for its deadline gives fewer ready units than a smaller one', () => {
+    expect([93, 94, 100, 150].map((n) => flawlessReport(deckOf(n, 14)).readyCount)).toEqual([93, 90, 73, 22]);
+  });
+
+  it('counts from the last lesson and leaves the deck as it was', () => {
+    let deck = deckOf(20, 3);
+    for (let lesson = 1; lesson <= 5; lesson++) {
+      deck = nextLesson(deck, { day: 0, lesson });
+      for (const id of deck.introItems) deck = introduceUnit(deck, id);
+      for (const id of deck.lessonItems) deck = applyGrade(deck, id, 5);
+    }
+    const before = JSON.stringify(deck);
+    expect(flawlessReport(deck)).toEqual(flawlessReport(deckOf(20, 3)));
+    expect(JSON.stringify(deck)).toBe(before);
   });
 });
