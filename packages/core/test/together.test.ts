@@ -682,6 +682,16 @@ describe('TZ-08 §6.4 a learner without mistakes', () => {
     expect([93, 94, 100, 150].map((n) => flawlessReport(deckOf(n, 14)).readyCount)).toEqual([93, 90, 73, 22]);
   });
 
+  it('broken lessons do not take the lessons of the day', () => {
+    let base = createBase(Array.from({ length: 40 }, (_, i) => `u${i}`));
+    for (let lesson = 1; lesson <= 5; lesson++) base = nextBaseLesson(base, { day: 0, lesson });
+    const deck = createDeckFromBase(base, base.units.map((u) => u.itemId), 0, { ...DEFAULT_DECK_SETTINGS, deadlineDays: 1 });
+    expect(flawlessReport(deck).readyCount).toBe(0);
+    expect(flawlessReport(deck, 0).readyCount).toBe(8);
+    expect(flawlessReport(deck, 5)).toEqual(flawlessReport(deck));
+    expect(() => flawlessReport(deck, -1)).toThrow(CoreError);
+  });
+
   it('counts from the last lesson and leaves the deck as it was', () => {
     let deck = deckOf(20, 3);
     for (let lesson = 1; lesson <= 5; lesson++) {
