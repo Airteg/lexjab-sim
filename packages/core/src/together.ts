@@ -2,8 +2,8 @@
 // the extra lesson, saved states. Pure: no Date, no Math.random.
 import { checkBaseSettings } from './base.ts';
 import type { Base, BaseUnit } from './base.ts';
-import { DEFAULT_DECK_SETTINGS, checkDeckSettings, compareMoments } from './deck.ts';
-import type { Deck, DeckSettings, DeckUnit, RoundUnit } from './deck.ts';
+import { DEFAULT_DECK_SETTINGS, applyGrade, checkDeckSettings, compareMoments, deckReport, lastLessonDay, nextLesson } from './deck.ts';
+import type { Deck, DeckReport, DeckSettings, DeckUnit, RoundUnit } from './deck.ts';
 import { CoreError } from './errors.ts';
 import type { CoreErrorCode } from './errors.ts';
 import { STATE_VERSION } from './version.ts';
@@ -79,6 +79,26 @@ export function returnDeckToBase(base: Base, deck: Deck): Base {
     introducedToday: deckIsLater ? deck.introducedToday : base.introducedToday,
     lastApplied: null,
   };
+}
+
+/**
+ * The report a learner would get at the deadline without a single mistake (TZ-08 §6.4): every remaining lesson of the plan is taken,
+ * every button is «5». An upper bound, not a forecast: a deck that is not ready even here is too large for its deadline.
+ * On the day of the last lesson the count goes on from it; the deck passed in does not change.
+ */
+export function flawlessReport(deck: Deck): DeckReport {
+  let d = deck;
+  const lastDay = deck.startDay + lastLessonDay(deck.settings);
+  const firstDay = Math.max(deck.startDay, deck.now?.day ?? 0);
+  for (let day = firstDay; day <= lastDay; day++) {
+    const taken = d.now !== null && d.now.day === day ? d.now.lesson : 0;
+    for (let lesson = taken + 1; lesson <= deck.settings.lessonsPerDay; lesson++) {
+      d = nextLesson(d, { day, lesson });
+      for (const id of d.introItems) d = introduceUnit(d, id);
+      for (const id of d.lessonItems) d = applyGrade(d, id, 5);
+    }
+  }
+  return deckReport(d);
 }
 
 /** The part of a unit shared by the base and the deck. */

@@ -34,6 +34,7 @@ export {
   lastLessonDay,
   nextLesson,
   queueR,
+  replayDeckLesson,
   setUnitSuspended,
 } from './deck.ts';
 export type {
@@ -52,4 +53,4 @@ export type {
 } from './deck.ts';
 export { DEFAULT_BASE_SETTINGS, addUnits, applyBaseGrade, changeBasePlan, createBase, isDue, nextBaseLesson, replayLesson, setUnitActive } from './base.ts';
 export type { Base, BasePlan, BaseSettings, BaseUnit } from './base.ts';
-export { createDeckFromBase, extraLesson, introduceUnit, loadBase, loadDeck, returnDeckToBase } from './together.ts';
+export { createDeckFromBase, extraLesson, flawlessReport, introduceUnit, loadBase, loadDeck, returnDeckToBase } from './together.ts';
