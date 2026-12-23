@@ -133,17 +133,8 @@ export function isDue(unit: BaseUnit, day: number): boolean {
  */
 export function nextBaseLesson(base: Base, now: Moment): Base {
   const st = base.settings;
-  if (!Number.isInteger(now.day) || !Number.isInteger(now.lesson) || now.day < 0 || now.lesson < 1) {
-    throw new CoreError(
-      'INVALID_MOMENT',
-      `Lesson must be on a day >= 0, lesson >= 1; got day ${now.day}, lesson ${now.lesson}`,
-    );
-  }
-  const prev = base.now;
-  if (prev !== null && (now.day < prev.day || (now.day === prev.day && now.lesson <= prev.lesson))) {
-    throw new CoreError('TIME_REVERSED', 'Lesson moment must be later than the previous lesson');
-  }
-  const introducedToday = prev !== null && prev.day === now.day ? base.introducedToday : 0;
+  checkLessonMoment(base, now);
+  const introducedToday = introducedOn(base, now);
 
   // R today is needed only for the candidates of steps 1–2; a base can hold thousands of units.
   const pos = new Map<string, number>();
@@ -187,6 +178,53 @@ export function nextBaseLesson(base: Base, now: Moment): Base {
     introducedToday,
     lastApplied: null,
   };
+}
+
+/**
+ * Opens a lesson that has already taken place, with its known units, without composing it (TZ-08 §10.1).
+ * For rebuilding the state from the journal; grades and introductions then go through the usual operations.
+ */
+export function replayLesson(base: Base, now: Moment, introItems: readonly string[], lessonItems: readonly string[]): Base {
+  checkLessonMoment(base, now);
+  const ids = [...introItems, ...lessonItems];
+  if (new Set(ids).size !== ids.length) throw new CoreError('INVALID_BASE', 'Duplicate item ids in the lesson');
+  const byId = new Map(base.units.map((u) => [u.itemId, u]));
+  ids.forEach((id, i) => {
+    const u = byId.get(id);
+    if (u === undefined) throw new CoreError('INVALID_BASE', `Unit ${id} is not in the base`);
+    if (!u.active) throw new CoreError('INVALID_BASE', `Unit ${id} is archived`);
+    const isNew = i < introItems.length;
+    if (isNew && u.introduced !== null) throw new CoreError('ALREADY_INTRODUCED', `Unit ${id} is already introduced`);
+    if (!isNew && u.introduced === null) throw new CoreError('INVALID_BASE', `Unit ${id} is tested before its introduction`);
+  });
+  return {
+    ...base,
+    now: { day: now.day, lesson: now.lesson },
+    introItems: [...introItems],
+    lessonItems: [...lessonItems],
+    graded: [],
+    introducedToday: introducedOn(base, now),
+    lastApplied: null,
+  };
+}
+
+/** A lesson moment is valid and later than the previous lesson (TZ-06 §7). */
+function checkLessonMoment(base: Base, now: Moment): void {
+  if (!Number.isInteger(now.day) || !Number.isInteger(now.lesson) || now.day < 0 || now.lesson < 1) {
+    throw new CoreError(
+      'INVALID_MOMENT',
+      `Lesson must be on a day >= 0, lesson >= 1; got day ${now.day}, lesson ${now.lesson}`,
+    );
+  }
+  const prev = base.now;
+  if (prev !== null && (now.day < prev.day || (now.day === prev.day && now.lesson <= prev.lesson))) {
+    throw new CoreError('TIME_REVERSED', 'Lesson moment must be later than the previous lesson');
+  }
+}
+
+/** New units already shown on the day of the lesson. */
+function introducedOn(base: Base, now: Moment): number {
+  return base.now !== null && base.now.day === now.day ? base.introducedToday : 0;
 }
 
 /** Applies a raw button to a unit of the current lesson (TZ-06 §8): the same as in the deck (TZ-05 §9). */

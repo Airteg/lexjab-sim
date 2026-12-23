@@ -50,6 +50,6 @@ export type {
   RoundUnit,
   UnitReport,
 } from './deck.ts';
-export { DEFAULT_BASE_SETTINGS, addUnits, applyBaseGrade, changeBasePlan, createBase, isDue, nextBaseLesson, setUnitActive } from './base.ts';
+export { DEFAULT_BASE_SETTINGS, addUnits, applyBaseGrade, changeBasePlan, createBase, isDue, nextBaseLesson, replayLesson, setUnitActive } from './base.ts';
 export type { Base, BasePlan, BaseSettings, BaseUnit } from './base.ts';
 export { createDeckFromBase, extraLesson, introduceUnit, loadBase, loadDeck, returnDeckToBase } from './together.ts';
